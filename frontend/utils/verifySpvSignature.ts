@@ -9,7 +9,7 @@ function decodeHex(value: string, byteLength: number, label: string): Uint8Array
   if (!new RegExp(`^[0-9a-fA-F]{${byteLength * 2}}$`).test(normalized)) {
     throw new Error(`${label} must contain exactly ${byteLength} bytes of hexadecimal data.`);
   }
-  return Uint8Array.from(normalized.match(/.{2}/g) ?? [], (byte) => Number.parseInt(byte, 16));
+  return Uint8Array.from(normalized.match(/.{2}/g) ?? [], (byte) => Number.parseInt(byte, 16)) as Uint8Array<ArrayBuffer>;
 }
 
 export async function verifySpvSignature(input: VerifySpvSignatureInput): Promise<boolean> {
