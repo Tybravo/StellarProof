@@ -4,10 +4,6 @@ export interface VerifySpvSignatureInput {
   publicKeyHex: string;
 }
 
-// Web Crypto's current TypeScript declarations require an ArrayBuffer-backed
-// view, while a normal Uint8Array is typed as potentially ArrayBufferLike.
-// The bytes produced here are owned by this function, so this narrowing is
-// safe and keeps the crypto boundary explicit.
 function decodeHex(value: string, byteLength: number, label: string): Uint8Array<ArrayBuffer> {
   const normalized = value.trim().replace(/^0x/i, '');
   if (!new RegExp(`^[0-9a-fA-F]{${byteLength * 2}}$`).test(normalized)) {
