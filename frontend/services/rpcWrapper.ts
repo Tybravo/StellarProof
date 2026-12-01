@@ -328,9 +328,9 @@ export async function executeWithRpcFallback<T>(
     const activeEndpoint = pool.getActiveEndpoint();
     const server = new rpc.Server(activeEndpoint);
     const start = Date.now();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(() => {
           reject(new Error(`RPC request timed out after ${timeoutMs}ms on ${activeEndpoint}`));
@@ -338,8 +338,6 @@ export async function executeWithRpcFallback<T>(
       });
 
       const result = await Promise.race([operation(server, activeEndpoint), timeoutPromise]);
-      if (timeoutId) clearTimeout(timeoutId);
-
       pool.markSuccess(activeEndpoint, Date.now() - start);
       return result;
     } catch (error) {
@@ -355,6 +353,8 @@ export async function executeWithRpcFallback<T>(
       if (attempt === maxAttempts - 1) {
         break;
       }
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
     }
   }
 
