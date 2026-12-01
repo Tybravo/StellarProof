@@ -1,5 +1,5 @@
 import * as StellarSDK from '@stellar/stellar-sdk';
-import { signTransaction } from '@stellar/freighter-api';
+import { signWithFreighter } from '@/hooks/useSignTransaction';
 import { walletService } from './wallet';
 import { MINTING_UNAVAILABLE_MESSAGE, WALLET_MINTING_ENABLED } from '@/config/minting';
 
@@ -86,38 +86,15 @@ export const submitVerificationRequest = async (
       .build();
 
     // Sign with Freighter
-    let signedResult: unknown;
+    let signedXDR: string;
     onSigningChange?.(true);
     try {
-      signedResult = await signTransaction(transaction.toXDR(), {
+      signedXDR = await signWithFreighter(transaction.toXDR(), {
         address: publicKey,
         networkPassphrase,
       });
     } finally {
       onSigningChange?.(false);
-    }
-
-    // Extract the signed XDR string
-    let signedXDR: string;
-    if (typeof signedResult === 'string') {
-      signedXDR = signedResult;
-    } else if (signedResult && typeof signedResult === 'object') {
-      // Handle the case where signedResult is an object with signedTxXdr
-      const resultObj = signedResult as {
-        signedTxXdr?: string;
-        signedTransaction?: string;
-        error?: { message?: string } | string;
-      };
-      if (resultObj.error) {
-        const detail = typeof resultObj.error === 'string' ? resultObj.error : resultObj.error.message;
-        throw new VerificationSubmissionError(detail || 'Freighter failed to sign the transaction', 'user_rejected');
-      }
-      signedXDR = resultObj.signedTxXdr || resultObj.signedTransaction || '';
-      if (!signedXDR) {
-        throw new Error('No signed transaction XDR returned from Freighter');
-      }
-    } else {
-      throw new Error('Invalid response from Freighter signing');
     }
 
     // Submit the transaction
