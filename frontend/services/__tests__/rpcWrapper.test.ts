@@ -1,4 +1,5 @@
 import {
+  DEFAULT_RPC_ENDPOINTS,
   rotateEndpoints,
   resolveRpcEndpoints,
   isRecoverableRpcError,
@@ -19,6 +20,7 @@ jest.mock('@stellar/stellar-sdk', () => {
         serverUrl: url,
         getLatestLedger: jest.fn().mockResolvedValue({ sequence: 12345 }),
         getEvents: jest.fn().mockResolvedValue({ events: [], latestLedger: 12345 }),
+        getAccount: jest.fn().mockResolvedValue({ id: 'GABC', sequence: '12345' }),
         getTransaction: jest.fn().mockResolvedValue({ status: 'SUCCESS' }),
         getHealth: jest.fn().mockResolvedValue({ status: 'healthy' }),
       })),
@@ -59,6 +61,33 @@ describe('rpcWrapper service', () => {
       expect(endpoints.length).toBeGreaterThan(1);
       expect(endpoints[0]).toBe('https://soroban-testnet.stellar.org');
       expect(new Set(endpoints).size).toBe(endpoints.length);
+    });
+
+    it('uses the configured primary endpoint and fallback list', () => {
+      const previousPrimary = process.env.NEXT_PUBLIC_VITE_SOROBAN_RPC_URL;
+      const previousFallbacks = process.env.NEXT_PUBLIC_SOROBAN_RPC_FALLBACKS;
+      process.env.NEXT_PUBLIC_VITE_SOROBAN_RPC_URL = 'https://primary.example.com';
+      process.env.NEXT_PUBLIC_SOROBAN_RPC_FALLBACKS =
+        'https://fallback.example.com, https://primary.example.com';
+
+      try {
+        expect(resolveRpcEndpoints('testnet')).toEqual([
+          'https://primary.example.com',
+          'https://fallback.example.com',
+          ...DEFAULT_RPC_ENDPOINTS.testnet,
+        ]);
+      } finally {
+        if (previousPrimary === undefined) {
+          delete process.env.NEXT_PUBLIC_VITE_SOROBAN_RPC_URL;
+        } else {
+          process.env.NEXT_PUBLIC_VITE_SOROBAN_RPC_URL = previousPrimary;
+        }
+        if (previousFallbacks === undefined) {
+          delete process.env.NEXT_PUBLIC_SOROBAN_RPC_FALLBACKS;
+        } else {
+          process.env.NEXT_PUBLIC_SOROBAN_RPC_FALLBACKS = previousFallbacks;
+        }
+      }
     });
   });
 
@@ -172,6 +201,17 @@ describe('rpcWrapper service', () => {
       await expect(executeWithRpcFallback(pool, op)).rejects.toThrow(AllRpcEndpointsFailedError);
       expect(op).toHaveBeenCalledTimes(mockEndpoints.length);
     });
+
+    it('clears each timeout when an operation fails before it expires', async () => {
+      jest.useFakeTimers();
+      const pool = new RpcEndpointPool(mockEndpoints);
+      const op = jest.fn().mockRejectedValue(new Error('Global outage'));
+
+      await expect(executeWithRpcFallback(pool, op, 1000)).rejects.toThrow(
+        AllRpcEndpointsFailedError,
+      );
+      expect(jest.getTimerCount()).toBe(0);
+    });
   });
 
   describe('FailoverRpcServer', () => {
@@ -183,22 +223,31 @@ describe('rpcWrapper service', () => {
       expect(server.getActiveEndpoint()).toBe(mockEndpoints[0]);
     });
 
-    it('falls back to secondary endpoint on method failure', async () => {
+    it('forwards getEvents parameters to the RPC server', async () => {
       const server = new FailoverRpcServer(mockEndpoints);
-
-      // First call against primary fails, second call against secondary succeeds
-      const mockOp = jest.spyOn(server, 'execute').mockImplementation(async (fn) => {
-        const dummyServer = new rpc.Server(server.getActiveEndpoint());
-        return fn(dummyServer, server.getActiveEndpoint());
-      });
-
-      const events = await server.getEvents({
+      const request = {
         startLedger: 100,
-        limit: 10,
-      });
+        pagination: { limit: 10 },
+      };
+
+      const events = await server.getEvents(request);
+      const rpcServer = (rpc.Server as jest.Mock).mock.results.slice(-1)[0]?.value;
 
       expect(events).toEqual({ events: [], latestLedger: 12345 });
-      mockOp.mockRestore();
+      expect(rpcServer.getEvents).toHaveBeenCalledWith(request);
+    });
+
+    it('forwards the account id to the RPC server', async () => {
+      const server = new FailoverRpcServer(mockEndpoints);
+      const accountId = 'GABC';
+
+      await expect(server.getAccount(accountId)).resolves.toEqual({
+        id: accountId,
+        sequence: '12345',
+      });
+
+      const rpcServer = (rpc.Server as jest.Mock).mock.results.slice(-1)[0]?.value;
+      expect(rpcServer.getAccount).toHaveBeenCalledWith(accountId);
     });
   });
 });
