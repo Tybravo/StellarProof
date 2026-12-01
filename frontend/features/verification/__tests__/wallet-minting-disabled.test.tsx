@@ -27,7 +27,7 @@ describe('wallet minting disabled', () => {
     render(<ReadyToMint contentHash={'a'.repeat(64)} manifestHash={null} isReady />);
     expect(screen.getByRole('status')).toHaveTextContent(MINTING_UNAVAILABLE_MESSAGE);
     expect(screen.getByRole('checkbox')).toBeDisabled();
-    const button = screen.getByRole('button', { name: /submit record/i });
+    const button = screen.getByRole('button', { name: /Mint Certificate/i });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(isConnected).not.toHaveBeenCalled();

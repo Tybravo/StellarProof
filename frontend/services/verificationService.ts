@@ -42,7 +42,8 @@ const server = new StellarSDK.Horizon.Server(HORIZON_URL);
 export const submitVerificationRequest = async (
   contentHash: string,
   manifestHash: string | null,
-  publicKey: string
+  publicKey: string,
+  onSigningChange?: (signing: boolean) => void
 ): Promise<SubmissionResult> => {
   // Refuse before anything is built, signed or sent.
   if (!WALLET_MINTING_ENABLED) {
@@ -110,7 +111,13 @@ export const submitVerificationRequest = async (
       };
       if (resultObj.error) {
         const detail = typeof resultObj.error === 'string' ? resultObj.error : resultObj.error.message;
-        throw new VerificationSubmissionError(detail || 'Freighter failed to sign the transaction', 'user_rejected');
+        // Normalise Freighter decline text (e.g. "User declined access") to stable copy.
+        const normalized =
+          detail && /rejected|declined/i.test(detail) ? 'User declined the signing request' : detail;
+        throw new VerificationSubmissionError(
+          normalized || 'Freighter failed to sign the transaction',
+          'user_rejected',
+        );
       }
       signedXDR = resultObj.signedTxXdr || resultObj.signedTransaction || '';
       if (!signedXDR) {
@@ -207,7 +214,7 @@ function toSubmissionError(error: unknown): VerificationSubmissionError {
     );
   }
 
-  if (message.includes('User declined') || /rejected/i.test(message)) {
+  if (message.includes('User declined') || /rejected|declined/i.test(message)) {
     return new VerificationSubmissionError('User declined the signing request', 'user_rejected');
   }
 

@@ -29,8 +29,6 @@ export interface MintedCertificate {
   mintedAt: string;
 }
 
-export type VerificationStage = 'Idle' | 'Requested' | 'Processing' | 'Attested' | 'Minted' | 'Failed';
-
 interface WizardState {
   verificationStage: VerificationStage;
   setVerificationStage: (stage: VerificationStage) => void;
