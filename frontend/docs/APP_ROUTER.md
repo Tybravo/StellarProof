@@ -151,6 +151,7 @@ Dashboard pages share the nested dashboard layout.
 | `/dashboard/developer/docs` | `app/dashboard/developer/docs/page.tsx` | Developer documentation |
 | `/dashboard/request-row-test` | `app/dashboard/request-row-test/page.tsx` | Request row test interface |
 | `/dashboard/settings/subscription` | `app/dashboard/settings/subscription/page.tsx` | Subscription settings |
+| `/dashboard/developer/webhooks/deliveries` | `app/dashboard/developer/webhooks/deliveries/page.tsx` | Webhook delivery logs |
 
 ### 3.3 Governance Routes
 
