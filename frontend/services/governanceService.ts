@@ -1,6 +1,7 @@
 import * as StellarSDK from '@stellar/stellar-sdk';
 import { signTransaction } from '@stellar/freighter-api';
 import { walletService } from './wallet';
+import { createProxiedSorobanRpc } from './sorobanRpc';
 
 export type ProposalStatus = "active" | "passed" | "rejected" | "pending";
 
@@ -99,11 +100,38 @@ function simulateDelay(ms = 600): Promise<void> {
 }
 
 // Configuration from environment (mirrors verificationService's contract wiring)
-const HORIZON_URL = process.env.NEXT_PUBLIC_VITE_HORIZON_URL || 'https://horizon-testnet.stellar.org';
 const NETWORK_PASSPHRASE = process.env.NEXT_PUBLIC_VITE_NETWORK_PASSPHRASE || StellarSDK.Networks.TESTNET;
 const GOVERNANCE_CONTRACT_ID = process.env.NEXT_PUBLIC_VITE_GOVERNANCE_CONTRACT_ID || '';
 
-const server = new StellarSDK.Horizon.Server(HORIZON_URL);
+const CONFIRMATION_ATTEMPTS = 30;
+const CONFIRMATION_INTERVAL_MS = 1000;
+
+/** Sends a signed contract invocation and waits for it to be applied. */
+async function submitAndConfirm(
+  server: StellarSDK.rpc.Server,
+  transaction: Parameters<StellarSDK.rpc.Server['sendTransaction']>[0]
+): Promise<string> {
+  const sent = await server.sendTransaction(transaction);
+  if (sent.status === 'ERROR') {
+    const code = sent.errorResult?.result().switch().name;
+    if (code === 'txBadSeq') throw new Error('tx_bad_seq');
+    if (code === 'txInsufficientBalance') throw new Error('insufficient balance');
+    throw new Error(`The network rejected your vote${code ? ` (${code})` : ''}.`);
+  }
+  if (sent.status === 'TRY_AGAIN_LATER') {
+    throw new Error('The network is busy. Please try again shortly.');
+  }
+
+  for (let attempt = 0; attempt < CONFIRMATION_ATTEMPTS; attempt += 1) {
+    const result = await server.getTransaction(sent.hash);
+    if (result.status === 'SUCCESS') return sent.hash;
+    if (result.status === 'FAILED') {
+      throw new Error('Your vote transaction failed on-chain.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, CONFIRMATION_INTERVAL_MS));
+  }
+  throw new Error(`Your vote was submitted but is not confirmed yet. Transaction: ${sent.hash}`);
+}
 
 function choiceToScVal(choice: VoteChoice): InstanceType<typeof StellarSDK.xdr.ScVal> {
   // Represent the vote choice as a Soroban symbol so it maps directly onto a
@@ -138,7 +166,8 @@ export async function castVote(
     const networkDetails = await walletService.getNetworkDetails();
     const networkPassphrase = networkDetails?.networkPassphrase || NETWORK_PASSPHRASE;
 
-    const account = await server.loadAccount(publicKey);
+    const server = createProxiedSorobanRpc();
+    const account = await server.getAccount(publicKey);
     const contract = new StellarSDK.Contract(GOVERNANCE_CONTRACT_ID);
 
     const params = [
@@ -155,7 +184,10 @@ export async function castVote(
       .setTimeout(30)
       .build();
 
-    const signedResult = await signTransaction(transaction.toXDR(), {
+    // Contract calls need the resource footprint and fees from simulation.
+    const prepared = await server.prepareTransaction(transaction);
+
+    const signedResult = await signTransaction(prepared.toXDR(), {
       address: publicKey,
       networkPassphrase,
     });
@@ -165,12 +197,13 @@ export async function castVote(
       throw new Error('No signed transaction XDR returned from Freighter');
     }
 
-    const submitted = await server.submitTransaction(
+    const txHash = await submitAndConfirm(
+      server,
       StellarSDK.TransactionBuilder.fromXDR(signedXDR, networkPassphrase)
     );
 
     return {
-      txHash: submitted.hash,
+      txHash,
       proposalId,
       choice,
     };
