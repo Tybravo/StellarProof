@@ -34,6 +34,10 @@ describe("DashboardSidebar", () => {
     expect(screen.getAllByRole("link", { name: /assets/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /billing/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /settings/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /webhooks/i })[0]).toHaveAttribute(
+      "href",
+      "/dashboard/developer/webhooks"
+    );
   });
 
   it("marks the current route as active via aria-current", () => {
