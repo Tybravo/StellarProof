@@ -3,7 +3,8 @@
  * configured IPFS gateway so they can be verified (SPV) before attestation.
  *
  * Every download is:
- *   - bounded by a per-request timeout covering headers and body;
+ *   - bounded by a per-attempt timeout covering headers and body;
+ *   - retried on transient gateway failures, logging each degraded attempt;
  *   - capped in size, both on the declared `content-length` and while
  *     streaming, so an oversized object is aborted before it is buffered;
  *   - re-hashed (SHA-256) and, when the caller knows the expected digest,
@@ -20,12 +21,17 @@ import { AppError } from "../errors/AppError";
 import { VerificationRequestEventModel } from "../models/verificationRequestEvent.model";
 import type { IVerificationRequestEvent } from "../types/verificationRequestEvent.types";
 import { assertCid } from "../utils/xdr";
+import { withSpvRetry } from "../utils/spvRetry";
 
 export interface CidFetchConfig {
   gatewayUrl: string;
   timeoutMs: number;
   maxMediaBytes: number;
   maxManifestBytes: number;
+  /** Extra attempts after a transient failure. */
+  maxRetries?: number;
+  /** Delay before the first retry; doubles on each further retry. */
+  retryDelayMs?: number;
 }
 
 export interface CidFetchOptions {
@@ -162,9 +168,18 @@ export class CidFetchService {
     return { cid, bytes, size: bytes.byteLength, sha256 };
   }
 
-  private async download(cid: string, maxBytes: number): Promise<Buffer> {
+  private download(cid: string, maxBytes: number): Promise<Buffer> {
+    return withSpvRetry((signal) => this.downloadOnce(cid, maxBytes, signal), {
+      cid,
+      timeoutMs: this.config.timeoutMs,
+      maxRetries: this.config.maxRetries,
+      retryDelayMs: this.config.retryDelayMs,
+      isRetryable: (error) => error instanceof CidFetchError && error.retryable,
+    });
+  }
+
+  private async downloadOnce(cid: string, maxBytes: number, signal: AbortSignal): Promise<Buffer> {
     const url = `${this.config.gatewayUrl.replace(/\/+$/, "")}/${cid}`;
-    const signal = AbortSignal.timeout(this.config.timeoutMs);
 
     let response: Response;
     try {
@@ -220,6 +235,7 @@ export class CidFetchService {
 export const cidFetchService = new CidFetchService({
   gatewayUrl: env.PINATA_GATEWAY_URL,
   timeoutMs: env.SPV_FETCH_TIMEOUT_MS,
+  maxRetries: env.SPV_FETCH_MAX_RETRIES,
   maxMediaBytes: env.SPV_MAX_MEDIA_BYTES,
   maxManifestBytes: env.SPV_MAX_MANIFEST_BYTES,
 });
