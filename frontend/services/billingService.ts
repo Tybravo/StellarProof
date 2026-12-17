@@ -24,11 +24,20 @@ import {
   type Invoice,
   type InvoiceLineItem,
   type InvoiceStatus,
+  type PaymentMethod,
+  type PaymentMethodType,
   type Subscription,
   type SubscriptionStatus,
 } from "./billingMock";
 
-export type { Invoice, InvoiceLineItem, InvoiceStatus, Subscription, SubscriptionStatus };
+export type {
+  Invoice,
+  InvoiceLineItem,
+  InvoiceStatus,
+  PaymentMethod,
+  Subscription,
+  SubscriptionStatus,
+};
 
 /* -------------------------------------------------------------------------- */
 /*                              Configuration                                 */
@@ -95,6 +104,7 @@ interface ApiInvoice {
   lineItems?: ApiLineItem[];
   /** Some backends only send a total; it is expanded into a single line item. */
   amountUsd?: number;
+  paymentMethod?: { type?: string; brand?: string; last4?: string } | null;
 }
 
 interface ApiInvoiceList {
@@ -137,6 +147,19 @@ function toSubscriptionStatus(value?: string): SubscriptionStatus {
   return status && SUBSCRIPTION_STATUSES.includes(status) ? status : "active";
 }
 
+const PAYMENT_METHOD_TYPES: PaymentMethodType[] = ["card", "bank_transfer", "crypto"];
+
+function toPaymentMethod(value: ApiInvoice["paymentMethod"]): PaymentMethod | undefined {
+  const type = value?.type?.toLowerCase() as PaymentMethodType | undefined;
+  if (!type || !PAYMENT_METHOD_TYPES.includes(type)) return undefined;
+
+  const brand = value?.brand?.trim();
+  // Anything other than exactly four digits is dropped, so a backend mistake
+  // cannot put a full account number on screen.
+  const last4 = value?.last4 && /^\d{4}$/.test(value.last4) ? value.last4 : undefined;
+  return { type, ...(brand ? { brand } : {}), ...(last4 ? { last4 } : {}) };
+}
+
 /** Normalise an ISO-ish timestamp, falling back to the epoch when unusable. */
 function toIso(value?: string): string {
   if (!value) return new Date(0).toISOString();
@@ -176,6 +199,7 @@ export function mapApiInvoice(invoice: ApiInvoice, fallbackEmail: string): Invoi
     billedToEmail: invoice.billedToEmail ?? fallbackEmail,
     currency: "USD",
     lineItems,
+    paymentMethod: toPaymentMethod(invoice.paymentMethod),
   };
 }
 
