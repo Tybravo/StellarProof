@@ -22,6 +22,7 @@ jest.mock("../../models/WebhookRegistration.model", () => ({
     find: jest.fn(),
     findOne: jest.fn(),
     exists: jest.fn(),
+    updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
   },
 }));
 
@@ -151,6 +152,20 @@ describe("webhook registrations and delivery queue", () => {
     expect(JSON.parse(rawBody)).toEqual(event);
     expect(delivery).toMatchObject({ status: "delivered", responseCode: 204 });
     expect(delivery.attempts).toBe(1);
+  });
+
+  it("still reads secrets stored before they were bound to their ids", () => {
+    const key = crypto
+      .createHash("sha256")
+      .update("stellarproof:webhook-secret:v1\0")
+      .update(Buffer.from(ENCRYPTION_KEY, "hex"))
+      .digest();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+    const legacy = `v1:${iv.toString("hex")}:${cipher.getAuthTag().toString("hex")}:${data.toString("base64")}`;
+
+    expect(decryptWebhookSecret(legacy, ownerId, registrationId)).toBe(secret);
   });
 
   it("applies exponential retry scheduling and dead-letters after the maximum attempts", async () => {
