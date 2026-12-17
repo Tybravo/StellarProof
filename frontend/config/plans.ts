@@ -19,6 +19,11 @@ export interface SubscriptionPlan {
   monthlyUsd: number;
   /** Yearly price: two months free compared with paying monthly. */
   yearlyUsd: number;
+  /** Price in XLM when paying from a Stellar wallet. */
+  monthlyXlm: number;
+  yearlyXlm: number;
+  /** Highlighted as "Most Popular" on the pricing cards. */
+  popular?: boolean;
   /** Verifications included per billing period; null means unlimited. */
   verificationsIncluded: number | null;
   features: string[];
@@ -34,6 +39,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     description: "Get started with basic verification features",
     monthlyUsd: 0,
     yearlyUsd: 0,
+    monthlyXlm: 0,
+    yearlyXlm: 0,
     verificationsIncluded: 3,
     features: [
       "3 monthly verifications",
@@ -49,6 +56,9 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     description: "Perfect for individual creators",
     monthlyUsd: 9,
     yearlyUsd: 90,
+    monthlyXlm: 50,
+    yearlyXlm: 500,
+    popular: true,
     verificationsIncluded: null,
     features: [
       "Unlimited verifications",
@@ -65,6 +75,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     description: "For growing businesses and teams",
     monthlyUsd: 29,
     yearlyUsd: 290,
+    monthlyXlm: 150,
+    yearlyXlm: 1500,
     verificationsIncluded: null,
     features: [
       "Everything in Personal",
@@ -81,6 +93,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     description: "For large organizations with custom needs",
     monthlyUsd: 99,
     yearlyUsd: 990,
+    monthlyXlm: 500,
+    yearlyXlm: 5000,
     verificationsIncluded: null,
     features: [
       "Everything in Business",
@@ -96,6 +110,11 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
 /** Price of a plan for one billing period of the given interval. */
 export function planPrice(plan: SubscriptionPlan, interval: BillingInterval): number {
   return interval === "year" ? plan.yearlyUsd : plan.monthlyUsd;
+}
+
+/** XLM price of a plan for one billing period of the given interval. */
+export function planPriceXlm(plan: SubscriptionPlan, interval: BillingInterval): number {
+  return interval === "year" ? plan.yearlyXlm : plan.monthlyXlm;
 }
 
 /**

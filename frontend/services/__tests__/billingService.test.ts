@@ -298,3 +298,23 @@ describe("subscription mutations", () => {
     expect(subscription.cancelAtPeriodEnd).toBe(false);
   });
 });
+
+describe("changeSubscriptionPlan payment reference", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("sends the payment transaction hash only when there is one", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, data: { planName: "Business" } }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await changeSubscriptionPlan({ planId: "business", interval: "month", paymentTxHash: "abc" });
+    await changeSubscriptionPlan({ planId: "free", interval: "month" });
+
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string))).toEqual([
+      { planId: "business", interval: "month", paymentTxHash: "abc" },
+      { planId: "free", interval: "month" },
+    ]);
+  });
+});

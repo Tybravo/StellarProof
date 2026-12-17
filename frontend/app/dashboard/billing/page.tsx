@@ -4,17 +4,19 @@
  * Billing Dashboard (Table View)
  *
  * Implements the billing history dashboard UI based on Figma designs,
- * fulfilling Issue #412:
- * - Displays billing subscription card (plan, price, renewal date, verifications usage).
+ * fulfilling Issues #412 and #645:
+ * - Displays billing subscription card (plan, price, renewal date, limits and usage).
+ * - Offers upgrade, downgrade, cancel and resume actions.
  * - Displays billing history table with Date (issued & due), Amount, Plan / Line Item, and Status.
  * - Handles live/sample data fallback gracefully with accessibility compliance.
  */
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { AlertTriangle, CreditCard, Receipt } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import InvoicesView from "./invoices";
+import PlanManager from "@/components/billing/PlanManager";
+import { findPlanByName } from "@/config/plans";
 import {
   fetchBillingInvoices,
   fetchSubscription,
@@ -72,6 +74,8 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
     subscription.verificationsIncluded === null
       ? "Unlimited"
       : `${subscription.verificationsUsed} of ${subscription.verificationsIncluded}`;
+  const limit = subscription.verificationsIncluded;
+  const plan = findPlanByName(subscription.planName);
 
   return (
     <section
@@ -115,12 +119,39 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
         />
       </div>
 
-      <Link
-        href="/dashboard/settings/subscription"
+      {limit !== null && limit > 0 && (
+        <div
+          role="progressbar"
+          aria-label="Verification limit used"
+          aria-valuemin={0}
+          aria-valuemax={limit}
+          aria-valuenow={Math.min(subscription.verificationsUsed, limit)}
+          className="mt-4 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10"
+        >
+          <div
+            className={`h-full ${subscription.verificationsUsed >= limit ? "bg-red-500" : "bg-primary"}`}
+            style={{ width: `${Math.min((subscription.verificationsUsed / limit) * 100, 100)}%` }}
+          />
+        </div>
+      )}
+
+      {plan && (
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Included in your plan</h3>
+          <ul className="mt-2 grid list-inside list-disc gap-1 text-sm text-gray-600 dark:text-gray-300 sm:grid-cols-2">
+            {plan.features.map((feature) => (
+              <li key={feature}>{feature}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <a
+        href="#plan-options"
         className="mt-5 inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary/90"
       >
         Change plan
-      </Link>
+      </a>
     </section>
   );
 }
@@ -220,7 +251,16 @@ export default function BillingPage() {
             data-testid="subscription-skeleton"
           />
         ) : (
-          subscription && <SubscriptionCard subscription={subscription} />
+          subscription && (
+            <>
+              <SubscriptionCard subscription={subscription} />
+              <PlanManager
+                subscription={subscription}
+                onChange={setSubscription}
+                isLive={source === "api" && !error}
+              />
+            </>
+          )
         )}
 
         {!isLoading && !error && outstanding > 0 && (

@@ -2,47 +2,45 @@
 
 import React from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { motion } from "framer-motion";
+import {
+  SUBSCRIPTION_PLANS,
+  planPrice,
+  planPriceXlm,
+  type SubscriptionPlan,
+} from "@/config/plans";
 
 export type Currency = "USD" | "XLM";
 
 export type BillingPeriod = "monthly" | "yearly";
 
-export interface PricingTier {
-  name: string;
-  monthlyUSD: number;
-  monthlyXLM: number;
-  /** Yearly price: ten months' worth, i.e. two months free. */
-  yearlyUSD: number;
-  yearlyXLM: number;
-  description: string;
-  features: string[];
-  cta: string;
-  popular?: boolean;
+interface PricingTiersProps {
+  /** Plans to display, defaulting to the whole catalogue. */
+  plans?: SubscriptionPlan[];
+  currency?: Currency;
+  billingPeriod?: BillingPeriod;
+  /** Shows placeholders while the plans are being loaded. */
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-interface PricingCardsProps {
-  tiers: PricingTier[];
-  currency: Currency;
-  billingPeriod: BillingPeriod;
-}
+const GRID = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8";
 
 /** Renders an amount in the selected currency, e.g. "$9" or "50 XLM". */
 export function formatPrice(amount: number, currency: Currency): string {
   return currency === "USD" ? `$${amount}` : `${amount} XLM`;
 }
 
-/** The amount a tier costs for one billing period in the selected currency. */
+/** The amount a plan costs for one billing period in the selected currency. */
 export function priceFor(
-  tier: PricingTier,
+  plan: SubscriptionPlan,
   currency: Currency,
   billingPeriod: BillingPeriod
 ): number {
-  if (billingPeriod === "yearly") {
-    return currency === "USD" ? tier.yearlyUSD : tier.yearlyXLM;
-  }
-  return currency === "USD" ? tier.monthlyUSD : tier.monthlyXLM;
+  const interval = billingPeriod === "yearly" ? "year" : "month";
+  return currency === "USD" ? planPrice(plan, interval) : planPriceXlm(plan, interval);
 }
 
 /** The "/month" or "/year" suffix shown next to a price. */
@@ -54,45 +52,83 @@ export function periodSuffix(billingPeriod: BillingPeriod): string {
  * What a visitor keeps by paying yearly instead of twelve times monthly,
  * together with the number of months the yearly price covers for free.
  */
-function yearlySaving(tier: PricingTier, currency: Currency) {
-  const monthly = priceFor(tier, currency, "monthly");
-  const yearly = priceFor(tier, currency, "yearly");
+function yearlySaving(plan: SubscriptionPlan, currency: Currency) {
+  const monthly = priceFor(plan, currency, "monthly");
+  const yearly = priceFor(plan, currency, "yearly");
   const amount = monthly * 12 - yearly;
   const freeMonths = monthly > 0 ? 12 - yearly / monthly : 0;
 
   return { amount, freeMonths };
 }
 
-export default function PricingCards({
-  tiers,
-  currency,
-  billingPeriod,
-}: PricingCardsProps) {
+export default function PricingTiers({
+  plans = SUBSCRIPTION_PLANS,
+  currency = "USD",
+  billingPeriod = "monthly",
+  isLoading = false,
+  error = null,
+  onRetry,
+}: PricingTiersProps) {
   const isYearly = billingPeriod === "yearly";
 
+  if (isLoading) {
+    return (
+      <div className={GRID} role="status" data-testid="pricing-tiers-loading">
+        <span className="sr-only">Loading plans</span>
+        {[0, 1, 2, 3].map((placeholder) => (
+          <div
+            key={placeholder}
+            aria-hidden="true"
+            className="h-96 animate-pulse rounded-2xl border border-gray-200 bg-gray-100 dark:border-white/10 dark:bg-white/5"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (error || plans.length === 0) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-8 text-center dark:border-red-800 dark:bg-red-900/20"
+      >
+        <AlertTriangle className="h-6 w-6 text-red-500" aria-hidden="true" />
+        <p className="text-sm text-red-700 dark:text-red-300">
+          {error ?? "No plans are available right now."}
+        </p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90"
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div
-      data-testid="pricing-cards"
-      className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8"
-    >
-      {tiers.map((tier, index) => {
-        const { amount: saving, freeMonths } = yearlySaving(tier, currency);
-        // The Free tier costs nothing either way, so there is nothing to save.
+    <div data-testid="pricing-cards" className={GRID}>
+      {plans.map((plan, index) => {
+        const { amount: saving, freeMonths } = yearlySaving(plan, currency);
+        // The Free plan costs nothing either way, so there is nothing to save.
         const showSaving = isYearly && saving > 0;
 
         return (
           <motion.div
-            key={tier.name}
+            key={plan.id}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
             className={`relative rounded-2xl border bg-white dark:bg-darkblue p-6 shadow-sm hover:shadow-md transition-all ${
-              tier.popular
+              plan.popular
                 ? "border-primary/50 ring-2 ring-primary/20"
                 : "border-gray-200 dark:border-white/10"
             }`}
           >
-            {tier.popular && (
+            {plan.popular && (
               <div className="absolute -top-4 left-1/2 -translate-x-1/2">
                 <span className="bg-primary text-white text-xs font-semibold px-3 py-1 rounded-full shadow-sm">
                   Most Popular
@@ -101,16 +137,16 @@ export default function PricingCards({
             )}
 
             <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-              {tier.name}
+              {plan.name}
             </h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-              {tier.description}
+              {plan.description}
             </p>
 
             <div className="mb-6">
-              <div className="flex items-baseline gap-1">
+              <div className="flex flex-wrap items-baseline gap-1">
                 <span className="text-4xl font-bold text-gray-900 dark:text-white">
-                  {formatPrice(priceFor(tier, currency, billingPeriod), currency)}
+                  {formatPrice(priceFor(plan, currency, billingPeriod), currency)}
                 </span>
                 <span className="text-sm text-gray-500 dark:text-gray-400">
                   {periodSuffix(billingPeriod)}
@@ -127,23 +163,23 @@ export default function PricingCards({
             </div>
 
             <ul className="space-y-4 mb-8">
-              {tier.features.map((feature, i) => (
-                <li key={i} className="flex items-start gap-3">
-                  <Check className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+              {plan.features.map((feature) => (
+                <li key={feature} className="flex items-start gap-3">
+                  <Check className="h-5 w-5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
                   <span className="text-sm text-gray-600 dark:text-gray-300">{feature}</span>
                 </li>
               ))}
             </ul>
 
             <Link
-              href={tier.name === "Enterprise" ? "/contact" : "/verify"}
+              href={plan.contactSalesOnly ? "/contact" : "/verify"}
               className={`block w-full text-center px-4 py-3 rounded-lg text-sm font-semibold transition-all ${
-                tier.popular
+                plan.popular
                   ? "bg-primary text-white hover:bg-primary-dark shadow-button-glow"
                   : "border border-gray-300 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-primary hover:text-primary"
               }`}
             >
-              {tier.cta}
+              {plan.contactSalesOnly ? "Contact Sales" : "Get Started"}
             </Link>
           </motion.div>
         );
