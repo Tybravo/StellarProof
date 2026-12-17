@@ -184,6 +184,25 @@ describe("BillingPage", () => {
     expect(await screen.findByTestId("sample-data-notice")).toBeInTheDocument();
   });
 
+  it("shows the plan limit and what the plan includes", async () => {
+    render(<BillingPage />);
+
+    const card = await screen.findByTestId("subscription-card");
+    const bar = within(card).getByRole("progressbar", { name: /verification limit used/i });
+    expect(bar).toHaveAttribute("aria-valuenow", "12");
+    expect(bar).toHaveAttribute("aria-valuemax", "100");
+    expect(within(card).getByText("Custom branding")).toBeInTheDocument();
+  });
+
+  it("allows plan actions only when the data is live", async () => {
+    mockFetchSubscription.mockResolvedValue({ data: SUBSCRIPTION, source: "sample" });
+
+    render(<BillingPage />);
+
+    expect(await screen.findByTestId("actions-disabled")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /cancel subscription/i })).toBeDisabled();
+  });
+
   it("renders the cancellation wording when auto-renewal is off", async () => {
     mockFetchSubscription.mockResolvedValue({
       data: { ...SUBSCRIPTION, cancelAtPeriodEnd: true },
