@@ -1,47 +1,33 @@
-import { Router, Request, Response } from 'express';
-import mongoose from 'mongoose';
-
-import { checkHealth } from '../controllers/health.controller';
+import { Router } from "express";
+import { checkHealth } from "../controllers/health.controller";
 
 const router = Router();
-
-router.get('/', checkHealth);
-
 
 /**
  * @swagger
  * /health:
  *   get:
- *     summary: Health check
- *     description: Returns the current health status of the API and database connection
- *     tags:
- *       - Health
+ *     summary: Health check (unversioned, for load balancers)
+ *     tags: [Health]
  *     responses:
  *       200:
- *         description: Service is healthy
+ *         description: The API is serving requests; `status` is `degraded` without a database
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/HealthCheckResponse'
- *       503:
- *         description: Service unavailable
+ * /api/v1/health:
+ *   get:
+ *     summary: Health check
+ *     tags: [Health]
+ *     responses:
+ *       200:
+ *         description: Same response as `/health`
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
+ *               $ref: '#/components/schemas/HealthCheckResponse'
  */
-router.get('/health', (req: Request, res: Response) => {
-  const dbState = mongoose.connection.readyState;
-
-  const isHealthy = dbState === 1; // 1 = connected
-
-  res.status(isHealthy ? 200 : 503).json({
-    status: isHealthy ? 'ok' : 'degraded',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    database: isHealthy ? 'connected' : 'disconnected',
-  });
-});
-
+router.get("/", checkHealth);
 
 export default router;

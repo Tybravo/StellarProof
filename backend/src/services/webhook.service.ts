@@ -5,6 +5,9 @@ import WebhookRegistration from "../models/WebhookRegistration.model";
 import type { WebhookEvent, WebhookEventPayloadMap, WebhookEventType } from "../types/webhook.types";
 import { decryptWebhookSecret } from "../utils/webhookSecrets";
 import logger from "../utils/logger";
+import { webhookLimits } from "../config/webhookLimits";
+import { capWebhookPayload } from "../utils/webhookPayload";
+import { webhookLimitService } from "./webhookLimit.service";
 
 const BATCH_SIZE = 50;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -43,13 +46,14 @@ export class WebhookService {
       .lean();
     if (registrations.length === 0) return 0;
 
-    const serialized = JSON.stringify(event);
+    const payload = capWebhookPayload(event, webhookLimits().maxPayloadBytes);
+    const serialized = JSON.stringify(payload);
     const deliveries = registrations.map((registration) => ({
       registrationId: registration._id,
       ownerId: registration.ownerId,
       eventId: event.id,
       eventType: event.type,
-      payload: event,
+      payload,
       payloadPreview: serialized.slice(0, PAYLOAD_PREVIEW_LENGTH),
       status: "pending" as const,
       attempts: 0,
@@ -97,8 +101,7 @@ export class WebhookService {
     for (let index = 0; index < BATCH_SIZE; index += 1) {
       const delivery = await this.claimDelivery(now);
       if (!delivery) break;
-      await this.deliver(delivery, now);
-      processed += 1;
+      if (await this.deliver(delivery, now)) processed += 1;
     }
     return processed;
   }
@@ -123,18 +126,19 @@ export class WebhookService {
     ).exec();
   }
 
-  private async deliver(delivery: IQueueWebhookDelivery, now: Date): Promise<void> {
+  /** Returns false when the delivery was deferred by the rate cap. */
+  private async deliver(delivery: IQueueWebhookDelivery, now: Date): Promise<boolean> {
     const registration = await WebhookRegistration.findOne({
       _id: delivery.registrationId,
       ownerId: delivery.ownerId,
       isActive: true,
-    }).select("+secretEncrypted url").exec();
+    }).select("+secretEncrypted url ownerId").exec();
     if (!registration) {
       await this.finish(delivery, {
         status: "dead_letter",
         lastError: "Webhook registration is missing or inactive",
       });
-      return;
+      return true;
     }
 
     let secret: string;
@@ -150,7 +154,13 @@ export class WebhookService {
         error: error instanceof Error ? error.message : String(error),
       });
       await this.retryOrDeadLetter(delivery, now, "Webhook secret could not be decrypted");
-      return;
+      return true;
+    }
+
+    const slot = await webhookLimitService.reserveDeliverySlot(registration._id, now);
+    if (!slot.allowed) {
+      await this.defer(delivery, slot.resetsAt);
+      return false;
     }
 
     const rawBody = JSON.stringify(delivery.payload);
@@ -170,6 +180,8 @@ export class WebhookService {
           "X-StellarProof-Signature": `t=${timestamp},v1=${digest}`,
         },
         body: rawBody,
+        // A redirect could point the request somewhere the URL checks never saw.
+        redirect: "manual",
         signal: controller.signal,
       });
       const latencyMs = Date.now() - startedAt;
@@ -200,6 +212,31 @@ export class WebhookService {
     } finally {
       clearTimeout(timeout);
     }
+    return true;
+  }
+
+  /**
+   * Puts a rate-limited delivery back without spending an attempt, along with
+   * the registration's other due work so it cannot crowd out the next batch.
+   */
+  private async defer(delivery: IQueueWebhookDelivery, until: Date): Promise<void> {
+    delivery.status = "pending";
+    delivery.attempts -= 1;
+    delivery.nextAttemptAt = until;
+    delivery.set("lockExpiresAt", undefined);
+    await delivery.save();
+    await WebhookDelivery.updateMany(
+      {
+        registrationId: delivery.registrationId,
+        status: { $in: ["pending", "failed"] },
+        nextAttemptAt: { $lt: until },
+      },
+      { $set: { nextAttemptAt: until } }
+    );
+    logger.warn("Webhook delivery deferred by rate limit", {
+      registrationId: String(delivery.registrationId),
+      retryAt: until.toISOString(),
+    });
   }
 
   private async retryOrDeadLetter(
