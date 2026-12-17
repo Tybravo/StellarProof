@@ -10,80 +10,13 @@ import PricingTable, {
   PRICING_TIER_COLUMNS,
   type PricingTierColumn,
 } from "./components/PricingTable";
-import PricingCards, {
+import PricingTiers, {
   formatPrice,
   priceFor,
   type BillingPeriod,
   type Currency,
-  type PricingTier,
-} from "./components/PricingCards";
-
-const pricingTiers: PricingTier[] = [
-  {
-    name: "Free",
-    monthlyUSD: 0,
-    monthlyXLM: 0,
-    yearlyUSD: 0,
-    yearlyXLM: 0,
-    description: "Get started with basic verification features",
-    features: [
-      "3 monthly verifications",
-      "Basic certificates",
-      "Email support",
-      "Stellar network (testnet)"
-    ],
-    cta: "Get Started"
-  },
-  {
-    name: "Personal",
-    monthlyUSD: 9,
-    monthlyXLM: 50,
-    yearlyUSD: 90,
-    yearlyXLM: 500,
-    description: "Perfect for individual creators",
-    features: [
-      "Unlimited verifications",
-      "Advanced certificates",
-      "Priority email support",
-      "Stellar network (mainnet)",
-      "Custom branding"
-    ],
-    cta: "Get Started",
-    popular: true
-  },
-  {
-    name: "Business",
-    monthlyUSD: 29,
-    monthlyXLM: 150,
-    yearlyUSD: 290,
-    yearlyXLM: 1500,
-    description: "For growing businesses and teams",
-    features: [
-      "Everything in Personal",
-      "Team workspace",
-      "API access",
-      "Analytics dashboard",
-      "Dedicated account manager"
-    ],
-    cta: "Get Started"
-  },
-  {
-    name: "Enterprise",
-    monthlyUSD: 99,
-    monthlyXLM: 500,
-    yearlyUSD: 990,
-    yearlyXLM: 5000,
-    description: "For large organizations with custom needs",
-    features: [
-      "Everything in Business",
-      "Custom integration",
-      "Onboarding & training",
-      "Custom SLA",
-      "Whitelabel solution"
-    ],
-    cta: "Contact Sales"
-  }
-];
+} from "@/components/pricing/PricingTiers";
+import { SUBSCRIPTION_PLANS } from "@/config/plans";
 
 export default function PricingPage() {
   const { isAuthenticated } = useAuth();
@@ -97,10 +30,10 @@ export default function PricingPage() {
   const comparisonTiers = useMemo<PricingTierColumn[]>(
     () =>
       PRICING_TIER_COLUMNS.map((column) => {
-        const tier = pricingTiers.find(({ name }) => name === column.name);
-        if (!tier) return column;
+        const plan = SUBSCRIPTION_PLANS.find(({ name }) => name === column.name);
+        if (!plan) return column;
 
-        const amount = priceFor(tier, currency, billingPeriod);
+        const amount = priceFor(plan, currency, billingPeriod);
         const suffix = billingPeriod === "yearly" ? "/yr" : "/mo";
 
         return { ...column, price: `${formatPrice(amount, currency)}${suffix}` };
@@ -155,7 +88,7 @@ export default function PricingPage() {
                       exit={{ opacity: 0, y: -10 }}
                       className="absolute z-10 mt-2 w-48 bg-white dark:bg-darkblue rounded-xl border border-gray-200 dark:border-white/10 shadow-lg overflow-hidden"
                     >
-                      {pricingTiers.map((tier) => (
+                      {SUBSCRIPTION_PLANS.map((tier) => (
                         <button
                           key={tier.name}
                           onClick={() => setSelectedPreference(tier.name)}
@@ -242,8 +175,7 @@ export default function PricingPage() {
         </div>
 
         {/* Pricing Cards */}
-        <PricingCards
-          tiers={pricingTiers}
+        <PricingTiers
           currency={currency}
           billingPeriod={billingPeriod}
         />
