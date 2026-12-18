@@ -129,11 +129,27 @@ export class AllRpcEndpointsFailedError extends Error {
 }
 
 /**
+ * Readable text for anything an RPC call can throw. The Stellar SDK rejects
+ * JSON-RPC failures with the plain `{ code, message }` error object rather than
+ * an `Error`, which `String()` would turn into "[object Object]".
+ */
+function describeRpcError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const { message, code } = error as { message?: unknown; code?: unknown };
+    if (typeof message === 'string') {
+      return typeof code === 'number' ? `${message} (code ${code})` : message;
+    }
+  }
+  return String(error);
+}
+
+/**
  * Determines whether an error is transient or network-related and suitable for RPC failover.
  */
 export function isRecoverableRpcError(error: unknown): boolean {
   if (!error) return false;
-  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const message = describeRpcError(error).toLowerCase();
 
   return (
     message.includes('fetch') ||
@@ -245,7 +261,7 @@ export class RpcEndpointPool {
    * Marks an endpoint as failed and registers the error.
    */
   public markFailure(endpoint: string, error: unknown): void {
-    const errMsg = error instanceof Error ? error.message : String(error);
+    const errMsg = describeRpcError(error);
     const health = this.nodeHealth.get(endpoint) || {
       endpoint,
       isHealthy: false,
@@ -328,9 +344,9 @@ export async function executeWithRpcFallback<T>(
     const activeEndpoint = pool.getActiveEndpoint();
     const server = new rpc.Server(activeEndpoint);
     const start = Date.now();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(() => {
           reject(new Error(`RPC request timed out after ${timeoutMs}ms on ${activeEndpoint}`));
@@ -338,12 +354,11 @@ export async function executeWithRpcFallback<T>(
       });
 
       const result = await Promise.race([operation(server, activeEndpoint), timeoutPromise]);
-      if (timeoutId) clearTimeout(timeoutId);
 
       pool.markSuccess(activeEndpoint, Date.now() - start);
       return result;
     } catch (error) {
-      const errMsg = error instanceof Error ? error.message : String(error);
+      const errMsg = describeRpcError(error);
       failureLog[activeEndpoint] = errMsg;
 
       pool.markFailure(activeEndpoint, error);
@@ -355,6 +370,9 @@ export async function executeWithRpcFallback<T>(
       if (attempt === maxAttempts - 1) {
         break;
       }
+    } finally {
+      // Clear on failure too, so a rejected attempt leaves no pending timer.
+      clearTimeout(timeoutId);
     }
   }
 

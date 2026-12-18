@@ -61,6 +61,7 @@ async updateProfile(userId: string, updates: Partial<IUser>): Promise<IUser> {
     'role',
     'passwordHash',
     'apiKeys',
+    'apiKeyDetails',
     'isActive',
     'resetPasswordToken',
     'resetPasswordExpires',

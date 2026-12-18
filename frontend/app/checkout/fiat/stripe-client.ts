@@ -34,7 +34,12 @@ export function getStripePromise(): Promise<Stripe | null> | null {
   const existing = stripePromises.get(key);
   if (existing) return existing;
 
-  const created = loadStripe(key);
+  // A blocked or failed script load resolves to null and is not memoised, so a
+  // retry can try again.
+  const created = loadStripe(key).catch(() => {
+    stripePromises.delete(key);
+    return null;
+  });
   stripePromises.set(key, created);
   return created;
 }
