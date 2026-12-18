@@ -8,6 +8,7 @@
  */
 
 import { rpc } from '@stellar/stellar-sdk';
+import { ENV } from '@/config/env';
 
 export type StellarNetwork = 'mainnet' | 'testnet' | 'futurenet';
 
@@ -89,8 +90,8 @@ export function resolveRpcEndpoints(
   }
 
   const primaryFromEnv =
-    typeof process !== 'undefined'
-      ? process.env.NEXT_PUBLIC_VITE_SOROBAN_RPC_URL
+    typeof process !== 'undefined' && process.env.NEXT_PUBLIC_VITE_SOROBAN_RPC_URL
+      ? ENV.STELLAR_RPC_URL
       : undefined;
 
   const fallbacksFromEnv =

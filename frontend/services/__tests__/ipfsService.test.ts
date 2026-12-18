@@ -220,4 +220,63 @@ describe('ipfsService.uploadFileToIPFS', () => {
       expect(result.error).toBe('Unexpected end of JSON input');
     });
   });
+
+  describe('timeout', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    function abortableFetch() {
+      fetchMock.mockImplementationOnce(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            });
+          }),
+      );
+    }
+
+    it('passes an abort signal to fetch', async () => {
+      const { uploadFileToIPFS } = loadService(TEST_JWT);
+      fetchMock.mockResolvedValueOnce(mockResponse({ ok: true, json: async () => ({ IpfsHash: TEST_CID }) }));
+
+      await uploadFileToIPFS(createFile());
+
+      expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    });
+
+    it('returns a friendly TIMEOUT error instead of throwing when the upload stalls', async () => {
+      jest.useFakeTimers();
+      const { uploadFileToIPFS, IPFS_BASE_TIMEOUT_MS, IPFS_TIMEOUT_MESSAGE } = loadService(TEST_JWT);
+      abortableFetch();
+
+      const pending = uploadFileToIPFS(createFile());
+      await jest.advanceTimersByTimeAsync(IPFS_BASE_TIMEOUT_MS);
+
+      await expect(pending).resolves.toEqual({
+        success: false,
+        error: IPFS_TIMEOUT_MESSAGE,
+        errorCode: 'TIMEOUT',
+      });
+    });
+
+    it('applies the timeout to manifest uploads too', async () => {
+      jest.useFakeTimers();
+      const { uploadManifestToIPFS, IPFS_BASE_TIMEOUT_MS } = loadService(TEST_JWT);
+      abortableFetch();
+
+      const pending = uploadManifestToIPFS({ a: 1 });
+      await jest.advanceTimersByTimeAsync(IPFS_BASE_TIMEOUT_MS);
+
+      expect((await pending).errorCode).toBe('TIMEOUT');
+    });
+
+    it('scales the timeout with file size and caps it', () => {
+      const { getUploadTimeoutMs, IPFS_BASE_TIMEOUT_MS } = loadService(TEST_JWT);
+      expect(getUploadTimeoutMs(1024)).toBe(IPFS_BASE_TIMEOUT_MS);
+      expect(getUploadTimeoutMs(500 * 1024 * 1024)).toBeGreaterThan(IPFS_BASE_TIMEOUT_MS);
+      expect(getUploadTimeoutMs(Number.MAX_SAFE_INTEGER)).toBe(10 * 60_000);
+    });
+  });
 });
