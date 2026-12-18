@@ -1,6 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { generateApiKeyForUser } from '../services/developer.service';
+import {
+  createApiKeyForUser,
+  listApiKeysForUser,
+  revokeApiKeyForUser,
+} from '../services/developer.service';
 import { developerJobService } from '../services/developerJob.service';
 import { apiKeyUsageService } from '../services/apiKeyUsage.service';
 import { userService } from '../services/user.service';
@@ -34,39 +38,63 @@ function requireUserId(req: Request): string {
 }
 
 /**
- * Legacy API key generation endpoint
+ * POST /api/v1/developer/keys
+ * Issue an API key for the authenticated user. The plaintext is in this
+ * response only; the user is taken from the token, never from the body.
  */
 export const generateApiKey = async (
   req: Request,
-  res: Response
+  res: Response,
+  next: NextFunction
 ): Promise<void> => {
   try {
-    const userId = req.body.userId || (req as any).user?.id;
-
-    if (!userId) {
-      res
-        .status(401)
-        .json({
-          success: false,
-          message: 'Unauthorized. User ID required.',
-        });
-      return;
-    }
-
-    const plainTextApiKey = await generateApiKeyForUser(userId);
-
-    res.status(201).json({
+    const { key, summary } = await createApiKeyForUser(requireUserId(req), req.body?.name);
+    res.status(StatusCodes.CREATED).json({
       success: true,
-      message: 'API key generated successfully.',
-      key: plainTextApiKey,
+      message: 'API key generated successfully. Store it securely; it will not be shown again.',
+      key,
+      data: summary,
     });
-  } catch (error: any) {
-    console.error('[API Key Error]', error);
-    if (error.message === 'User not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/developer/keys
+ * List the authenticated user's active API keys (never their plaintext).
+ */
+export const listApiKeys = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const keys = await listApiKeysForUser(requireUserId(req));
+    res.status(StatusCodes.OK).json({ success: true, data: keys });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/v1/developer/keys/:keyId
+ * Revoke one of the authenticated user's API keys. A key that is not theirs
+ * is reported as not found, so existence is not revealed.
+ */
+export const revokeApiKey = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const revoked = await revokeApiKeyForUser(requireUserId(req), req.params.keyId);
+    if (!revoked) {
+      throw new AppError('API key not found', StatusCodes.NOT_FOUND, 'API_KEY_NOT_FOUND');
     }
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(StatusCodes.OK).json({ success: true, data: { id: req.params.keyId, revoked: true } });
+  } catch (error) {
+    next(error);
   }
 };
 
