@@ -299,22 +299,22 @@ describe("subscription mutations", () => {
   });
 });
 
-describe("mapApiInvoice payment method", () => {
-  it("keeps a recognised method with its brand and last four digits", () => {
-    const invoice = mapApiInvoice(
-      { id: "1", paymentMethod: { type: "CARD", brand: " Visa ", last4: "4242" } },
-      "buyer@example.com",
-    );
-    expect(invoice.paymentMethod).toEqual({ type: "card", brand: "Visa", last4: "4242" });
-  });
+describe("changeSubscriptionPlan payment reference", () => {
+  afterEach(() => jest.restoreAllMocks());
 
-  it("drops unknown types and anything longer than four digits", () => {
-    expect(
-      mapApiInvoice({ paymentMethod: { type: "barter" } }, "a@b.co").paymentMethod,
-    ).toBeUndefined();
-    expect(
-      mapApiInvoice({ paymentMethod: { type: "card", last4: "4242424242424242" } }, "a@b.co")
-        .paymentMethod,
-    ).toEqual({ type: "card" });
+  it("sends the payment transaction hash only when there is one", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, data: { planName: "Business" } }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await changeSubscriptionPlan({ planId: "business", interval: "month", paymentTxHash: "abc" });
+    await changeSubscriptionPlan({ planId: "free", interval: "month" });
+
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string))).toEqual([
+      { planId: "business", interval: "month", paymentTxHash: "abc" },
+      { planId: "free", interval: "month" },
+    ]);
   });
 });

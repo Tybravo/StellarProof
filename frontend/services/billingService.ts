@@ -357,6 +357,8 @@ export interface ChangePlanOptions {
   /** Plan identifier from `config/plans`. */
   planId: string;
   interval: BillingInterval;
+  /** Hash of the XLM payment for this change; the API must verify it on-chain. */
+  paymentTxHash?: string;
   signal?: AbortSignal;
 }
 
@@ -375,11 +377,12 @@ export interface SubscriptionActionOptions {
 export async function changeSubscriptionPlan({
   planId,
   interval,
+  paymentTxHash,
   signal,
 }: ChangePlanOptions): Promise<Subscription> {
   const payload = await requestJson<ApiSubscription>(SUBSCRIPTION_ENDPOINT, {
     method: "PUT",
-    body: { planId, interval },
+    body: { planId, interval, ...(paymentTxHash ? { paymentTxHash } : {}) },
     signal,
   });
   return mapApiSubscription(payload);

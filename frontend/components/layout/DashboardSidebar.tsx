@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   X,
+  Webhook,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useModal } from "@/components/ui/ModalProvider";
@@ -34,6 +35,7 @@ const LINKS: SidebarLink[] = [
   { href: "/dashboard/billing", label: "Billing", icon: Receipt },
   { href: "/dashboard/developer/keys", label: "API Keys", icon: KeyRound },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
+  { href: "/dashboard/developer/webhooks/deliveries", label: "Webhook logs", icon: Webhook },
 ];
 
 /** Returns true when `href` matches the current route, or is an ancestor of it. */
