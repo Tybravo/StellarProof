@@ -3,6 +3,15 @@ import bcrypt from 'bcryptjs';
 
 const BCRYPT_SALT_ROUNDS = 12;
 
+export interface IApiKeyDetails {
+  /** SHA-256 of the key, as stored in `User.apiKeys`. */
+  hash: string;
+  name: string;
+  /** Leading characters of the plaintext key, to recognise it by. */
+  prefix: string;
+  createdAt: Date;
+}
+
 /**
  * User Interface
  * Represents a creator, developer, or platform interacting with StellarProof.
@@ -19,6 +28,8 @@ export interface IUser extends Document {
   nonce?: string;
   role: 'creator' | 'developer' | 'admin';
   apiKeys: string[];
+  /** Display metadata for `apiKeys`, matched by hash. Absent for keys issued before it existed. */
+  apiKeyDetails: IApiKeyDetails[];
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -68,6 +79,18 @@ const UserSchema: Schema = new Schema(
     apiKeys: [{
       type: String,
     }],
+    apiKeyDetails: {
+      type: [
+        {
+          _id: false,
+          hash: { type: String, required: true },
+          name: { type: String, required: true },
+          prefix: { type: String, required: true },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     isActive: {
       type: Boolean,
       default: true,

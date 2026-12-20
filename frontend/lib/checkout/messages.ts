@@ -49,6 +49,8 @@ export const UI_MESSAGES = {
   /** PaymentIntent request threw (offline, DNS, CORS...). */
   NETWORK_FAILED: "We could not reach the payment service. Please check your connection and try again.",
   /** Submit was attempted before Stripe.js finished loading. */
+  STRIPE_LOAD_FAILED:
+    "The secure payment form could not be loaded. Check your connection and try again.",
   STRIPE_NOT_READY: "The payment form is still loading. Please try again in a moment.",
   /** Stripe returned no usable error message. */
   CONFIRM_FAILED: "Your payment could not be completed. Please try again.",

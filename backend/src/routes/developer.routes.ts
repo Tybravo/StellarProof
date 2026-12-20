@@ -3,6 +3,8 @@
  *
  * Endpoints mounted under `/api/v1/developer`:
  *   POST   /keys                                    – generate a new API key
+ *   GET    /keys                                    – list the caller's API keys
+ *   DELETE /keys/:keyId                             – revoke an API key
  *   GET    /api-keys/:keyId/usage                   – API key usage metrics
  *   GET    /jobs                                    – list jobs (job dashboard)
  *   GET    /jobs/:id                                – single job details
@@ -27,6 +29,8 @@ import { z } from 'zod';
 import { StatusCodes } from 'http-status-codes';
 import {
   generateApiKey,
+  listApiKeys,
+  revokeApiKey,
   developerController,
   getApiKeyUsage,
   replayWebhookDelivery,
@@ -165,26 +169,54 @@ function validateDeliveryQuery(req: Request, res: Response, next: NextFunction):
   next();
 }
 
+export const createApiKeySchema = z.object({
+  name: z.string().trim().min(1).max(64).optional(),
+});
+export const apiKeyIdParamsSchema = z.object({
+  keyId: z.string().regex(/^[a-f\d]{64}$/i, 'keyId must be a SHA-256 hex digest'),
+});
+
 /**
  * @swagger
  * /api/v1/developer/keys:
  *   post:
- *     summary: Generate API key (legacy endpoint)
+ *     summary: Generate an API key for the authenticated user
+ *     description: The plaintext key is returned once. Any `userId` in the body is ignored.
  *     tags: [Developer]
+ *     security: [{ bearerAuth: [] }]
  *     requestBody:
- *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
  *             properties:
- *               userId:
- *                 type: string
+ *               name: { type: string, maxLength: 64 }
  *     responses:
  *       201: { description: API key generated }
- *       400: { description: Invalid parameters }
+ *       400: { description: Invalid name }
+ *       401: { description: Authentication required }
+ *   get:
+ *     summary: List the authenticated user's active API keys
+ *     tags: [Developer]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Keys with id, name, prefix and createdAt (no plaintext) }
+ *       401: { description: Authentication required }
+ * /api/v1/developer/keys/{keyId}:
+ *   delete:
+ *     summary: Revoke an API key
+ *     tags: [Developer]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: keyId, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: API key revoked }
+ *       401: { description: Authentication required }
+ *       404: { description: API key not found }
  */
-router.post('/keys', generateApiKey);
+router.post('/keys', protect, zodBody(createApiKeySchema), generateApiKey);
+router.get('/keys', protect, listApiKeys);
+router.delete('/keys/:keyId', protect, zodParams(apiKeyIdParamsSchema), revokeApiKey);
 router.post('/webhooks', protect, createWebhookRegistration);
 router.get('/webhooks', protect, listWebhookRegistrations);
 router.get(

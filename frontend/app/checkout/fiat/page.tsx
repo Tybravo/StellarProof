@@ -1,6 +1,6 @@
 import Header from "@/components/Header";
 
-import FiatCheckout from "./FiatCheckout";
+import FiatCheckoutFromUrl from "./FiatCheckoutFromUrl";
 
 export const metadata = {
   title: "Secure card checkout | StellarProof",
@@ -15,7 +15,7 @@ export default function FiatCheckoutPage() {
         id="main-content"
         className="mx-auto grid max-w-6xl gap-8 px-4 py-12 lg:grid-cols-[1fr_420px]"
       >
-        <FiatCheckout />
+        <FiatCheckoutFromUrl />
       </main>
     </div>
   );
