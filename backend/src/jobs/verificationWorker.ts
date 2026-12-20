@@ -38,6 +38,7 @@ import crypto from "crypto";
 import cron from "node-cron";
 import { Keypair, scValToNative } from "@stellar/stellar-sdk";
 import { connectDatabase, disconnectDatabase } from "../config/database";
+import { notificationService } from "../services/notification.service";
 import {
   loadOracleConfig,
   loadVerificationWorkerConfig,
@@ -761,7 +762,10 @@ async function main(): Promise<void> {
   const worker = createVerificationWorker();
   await connectDatabase();
   installShutdownHandlers(worker, {
-    onStopped: disconnectDatabase,
+    onStopped: async () => {
+      await notificationService.flush();
+      await disconnectDatabase();
+    },
     exit: (code) => process.exit(code),
   });
   worker.start();

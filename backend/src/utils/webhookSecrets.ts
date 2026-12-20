@@ -35,8 +35,18 @@ export function decryptWebhookSecret(value: string, ownerId: string, registratio
   if (version !== "v1" || extra.length > 0 || iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) {
     throw new AppError("Stored webhook secret has an unsupported format", 500, "WEBHOOK_SECRET_INVALID");
   }
-  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey(), iv);
-  decipher.setAAD(associatedData(ownerId, registrationId));
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  const open = (aad?: Buffer): string => {
+    const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey(), iv);
+    if (aad) decipher.setAAD(aad);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  };
+
+  try {
+    return open(associatedData(ownerId, registrationId));
+  } catch {
+    // Registrations created before secrets were bound to their ids carry no
+    // associated data. The GCM tag still authenticates them.
+    return open();
+  }
 }

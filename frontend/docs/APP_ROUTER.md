@@ -149,6 +149,7 @@ Dashboard pages share the nested dashboard layout.
 | `/dashboard/assets` | `app/dashboard/assets/page.tsx` | Asset management |
 | `/dashboard/billing` | `app/dashboard/billing/page.tsx` | Billing management |
 | `/dashboard/developer/docs` | `app/dashboard/developer/docs/page.tsx` | Developer documentation |
+| `/dashboard/developer/webhooks` | `app/dashboard/developer/webhooks/page.tsx` | Webhook endpoint configuration |
 | `/dashboard/request-row-test` | `app/dashboard/request-row-test/page.tsx` | Request row test interface |
 | `/dashboard/settings/subscription` | `app/dashboard/settings/subscription/page.tsx` | Subscription settings |
 

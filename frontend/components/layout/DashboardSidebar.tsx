@@ -11,6 +11,7 @@ import {
   Receipt,
   KeyRound,
   Settings,
+  Webhook,
   LogOut,
   Menu,
   X,

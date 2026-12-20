@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import WebhookRegistration, { type IWebhookRegistration } from '../models/WebhookRegistration.model';
 import { VerificationWebhookEvent } from '../types/verification.types';
 import { AppError } from '../errors/AppError';
+import { webhookLimitService } from './webhookLimit.service';
+import { encryptWebhookSecret } from '../utils/webhookSecrets';
 
 export interface CreateWebhookInput {
   url: string;
@@ -53,18 +55,6 @@ function validateEvents(events: unknown): VerificationWebhookEvent[] {
   return [...new Set(events)] as VerificationWebhookEvent[];
 }
 
-function encryptWebhookSecret(secret: string): string {
-  const encryptionKey = process.env.WEBHOOK_SECRET_ENCRYPTION_KEY;
-  if (!encryptionKey || !/^[0-9a-f]{64}$/i.test(encryptionKey)) {
-    throw new AppError('WEBHOOK_SECRET_ENCRYPTION_KEY must be configured as a 64-character hex key', 500, 'WEBHOOK_SECRET_CONFIG_INVALID');
-  }
-  const key = crypto.createHash('sha256').update('stellarproof:webhook-secret:v1\0').update(Buffer.from(encryptionKey, 'hex')).digest();
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const ciphertext = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
-  return `v1:${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${ciphertext.toString('base64')}`;
-}
-
 function assertObjectId(value: string): mongoose.Types.ObjectId {
   if (!mongoose.Types.ObjectId.isValid(value)) throw new WebhookRegistrationError('Invalid webhook registration ID', 400);
   return new mongoose.Types.ObjectId(value);
@@ -80,14 +70,19 @@ export class WebhookRegistrationService {
     const events = validateEvents(input.events);
     const existing = await WebhookRegistration.exists({ ownerId, url });
     if (existing) throw new WebhookRegistrationError('A webhook for this URL is already registered', 409);
+    await webhookLimitService.assertCanActivate(ownerId);
     const secret = crypto.randomBytes(32).toString('hex');
+    // The ciphertext is bound to both ids, so the id is chosen before encrypting.
+    const _id = new mongoose.Types.ObjectId();
     const registration = await WebhookRegistration.create({
+      _id,
       ownerId,
       url,
       events,
-      secretEncrypted: encryptWebhookSecret(secret),
+      secretEncrypted: encryptWebhookSecret(secret, String(new mongoose.Types.ObjectId(ownerId)), String(_id)),
       isActive: true,
     });
+    await webhookLimitService.enforceAfterActivation(ownerId, () => registration.deleteOne());
     return { registration, secret };
   }
 
@@ -107,12 +102,22 @@ export class WebhookRegistrationService {
       update.isActive = input.isActive;
     }
     if (Object.keys(update).length === 0) throw new WebhookRegistrationError('At least one updatable field is required', 400);
+    const id = assertObjectId(registrationId);
+    const reactivating =
+      update.isActive === true &&
+      Boolean(await WebhookRegistration.exists({ _id: id, ownerId, isActive: false }));
+    if (reactivating) await webhookLimitService.assertCanActivate(ownerId);
     const result = await WebhookRegistration.findOneAndUpdate(
-      { _id: assertObjectId(registrationId), ownerId },
+      { _id: id, ownerId },
       { $set: update },
       { new: true, runValidators: true }
     ).exec();
     if (!result) throw new WebhookRegistrationError('Webhook registration not found', 404);
+    if (reactivating) {
+      await webhookLimitService.enforceAfterActivation(ownerId, () =>
+        WebhookRegistration.updateOne({ _id: id, ownerId }, { $set: { isActive: false } })
+      );
+    }
     return result;
   }
 

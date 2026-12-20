@@ -910,7 +910,7 @@ describe("worker configuration", () => {
     VERIFICATION_WORKER_BATCH_SIZE: 10,
     VERIFICATION_WORKER_MAX_ATTEMPTS: 3,
     VERIFICATION_WORKER_RETRY_BASE_MS: 30_000,
-    VERIFICATION_WORKER_LEASE_MS: 300_000,
+    VERIFICATION_WORKER_LEASE_MS: 320_000,
     VERIFICATION_WORKER_CONCURRENCY: 4,
     VERIFICATION_WORKER_HEARTBEAT_INTERVAL_MS: 15_000,
     STELLAR_TX_CONFIRMATION_TIMEOUT_MS: 60_000,
@@ -925,7 +925,7 @@ describe("worker configuration", () => {
       batchSize: 10,
       maxAttempts: 3,
       retryBaseMs: 30_000,
-      leaseMs: 300_000,
+      leaseMs: 320_000,
       concurrency: 4,
       heartbeatIntervalMs: 15_000,
     });
@@ -935,6 +935,12 @@ describe("worker configuration", () => {
     expect(() =>
       loadVerificationWorkerConfig({ ...base, STELLAR_TX_CONFIRMATION_TIMEOUT_MS: 30_000 })
     ).toThrow(/STELLAR_TX_CONFIRMATION_TIMEOUT_MS/);
+  });
+
+  it("extends a lease that covers one attempt but not the fetch retries", () => {
+    const config = loadVerificationWorkerConfig({ ...base, VERIFICATION_WORKER_LEASE_MS: 200_000 });
+    // 2 x 60s confirmation + 2 x (3 x 30s attempts + 1.5s backoff) + 1s margin
+    expect(config.leaseMs).toBe(304_000);
   });
 
   it("rejects a lease too short to cover a processing pass", () => {

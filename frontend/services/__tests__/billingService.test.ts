@@ -298,3 +298,23 @@ describe("subscription mutations", () => {
     expect(subscription.cancelAtPeriodEnd).toBe(false);
   });
 });
+
+describe("mapApiInvoice payment method", () => {
+  it("keeps a recognised method with its brand and last four digits", () => {
+    const invoice = mapApiInvoice(
+      { id: "1", paymentMethod: { type: "CARD", brand: " Visa ", last4: "4242" } },
+      "buyer@example.com",
+    );
+    expect(invoice.paymentMethod).toEqual({ type: "card", brand: "Visa", last4: "4242" });
+  });
+
+  it("drops unknown types and anything longer than four digits", () => {
+    expect(
+      mapApiInvoice({ paymentMethod: { type: "barter" } }, "a@b.co").paymentMethod,
+    ).toBeUndefined();
+    expect(
+      mapApiInvoice({ paymentMethod: { type: "card", last4: "4242424242424242" } }, "a@b.co")
+        .paymentMethod,
+    ).toEqual({ type: "card" });
+  });
+});
