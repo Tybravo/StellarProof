@@ -97,7 +97,7 @@ export interface InvoiceTemplateProps {
  * with @react-pdf/renderer. Kept as a plain <Document> (rather than wiring
  * it through PDFDownloadLink/PDFViewer) so it can be turned into a Blob
  * on demand from a click handler — see `downloadInvoicePdf` in
- * `app/dashboard/billing/invoices.tsx`.
+ * `components/billing/DownloadInvoiceButton.tsx`.
  */
 export default function InvoiceTemplate({ invoice }: InvoiceTemplateProps) {
   const total = invoiceTotal(invoice);
