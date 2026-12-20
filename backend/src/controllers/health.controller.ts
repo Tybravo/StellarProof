@@ -1,23 +1,10 @@
-import { Request, Response } from 'express';
-import mongoose from 'mongoose';
+import type { Request, Response } from "express";
+import { getHealthReport } from "../services/health.service";
 
-export const checkHealth = (req: Request, res: Response) => {
-  const dbStatus = mongoose.connection.readyState;
-  
-  const statusMap = {
-    0: 'disconnected',
-    1: 'connected',
-    2: 'connecting',
-    3: 'disconnecting',
-    99: 'uninitialized',
-  };
-
-  res.status(200).json({
-    status: 'success',
-    message: 'Backend API is healthy',
-    timestamp: new Date().toISOString(),
-    database: {
-      status: statusMap[dbStatus as keyof typeof statusMap] || 'unknown',
-    }
-  });
+/**
+ * Always answers 200 while the process can serve requests, so load balancers do
+ * not restart it over a database blip; `status` reports the degradation.
+ */
+export const checkHealth = (_req: Request, res: Response): void => {
+  res.status(200).json(getHealthReport());
 };

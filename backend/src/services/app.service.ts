@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import { StatusCodes } from 'http-status-codes';
 import App, { IApp, IAppWebhook } from '../models/App.model';
 import { AppError } from '../errors/AppError';
+import { webhookLimitService } from './webhookLimit.service';
 import { RegisterWebhookDTO, CreateAppDTO, WebhookRegistrationResponse, CreateAppResponse, AppDetailsResponse, WebhookSummary } from '../types/app.types';
 
 /**
@@ -135,6 +136,8 @@ export async function registerWebhook(
       throw new AppError('Cannot register webhooks for an inactive app', StatusCodes.BAD_REQUEST, 'APP_INACTIVE');
     }
 
+    await webhookLimitService.assertCanActivate(userId);
+
     // Generate webhook credentials
     const webhookId = generateWebhookId();
     const secret = generateWebhookSecret();
@@ -153,6 +156,9 @@ export async function registerWebhook(
     // Add webhook to app
     app.webhooks.push(webhook);
     await app.save();
+    await webhookLimitService.enforceAfterActivation(userId, () =>
+      App.updateOne({ _id: app._id }, { $pull: { webhooks: { id: webhookId } } })
+    );
 
     return {
       id: webhook.id,

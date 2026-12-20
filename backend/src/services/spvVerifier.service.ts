@@ -41,6 +41,8 @@ export interface SpvVerifierConfig {
   fetchTimeoutMs: number;
   maxMediaBytes: number;
   maxManifestBytes: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
 }
 
 /** A gateway fetch failed before a verdict could be reached. */
@@ -74,6 +76,8 @@ export class SpvVerifierService {
         timeoutMs: config.fetchTimeoutMs,
         maxMediaBytes: config.maxMediaBytes,
         maxManifestBytes: config.maxManifestBytes,
+        maxRetries: config.maxRetries,
+        retryDelayMs: config.retryDelayMs,
       },
       fetchFn
     );
@@ -138,6 +142,7 @@ export class SpvVerifierService {
 export const spvVerifierService = new SpvVerifierService({
   gatewayUrl: env.PINATA_GATEWAY_URL,
   fetchTimeoutMs: env.SPV_FETCH_TIMEOUT_MS,
+  maxRetries: env.SPV_FETCH_MAX_RETRIES,
   maxMediaBytes: env.SPV_MAX_MEDIA_BYTES,
   maxManifestBytes: env.SPV_MAX_MANIFEST_BYTES,
 });

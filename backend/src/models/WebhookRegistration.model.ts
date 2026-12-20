@@ -7,6 +7,9 @@ export interface IWebhookRegistration extends Document {
   events: VerificationWebhookEvent[];
   secretEncrypted: string;
   isActive: boolean;
+  /** Delivery rate-limit window, shared by all worker processes. */
+  rateWindowStart?: Date;
+  rateWindowCount?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -18,6 +21,8 @@ const WebhookRegistrationSchema = new Schema<IWebhookRegistration>(
     events: { type: [String], required: true, enum: Object.values(VerificationWebhookEvent) },
     secretEncrypted: { type: String, required: true, select: false },
     isActive: { type: Boolean, required: true, default: true },
+    rateWindowStart: { type: Date, select: false },
+    rateWindowCount: { type: Number, select: false },
   },
   { timestamps: true }
 );

@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { Account, BASE_FEE, Contract, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import { Spec } from '@stellar/stellar-sdk/contract';
 import { useWizardStore } from '@/features/verification/store/wizard.store';
+import { createProxiedSorobanRpc } from '../services/sorobanRpc';
 
 export interface VerificationTxOptions {
   account: Account;
@@ -49,8 +50,7 @@ export function buildVerificationTx(
 
 /** Uses same-origin RPC so browser code contains no upstream endpoint. */
 export function createVerificationRpc() {
-  const url = new URL('/api/rpc', window.location.origin);
-  return new rpc.Server(url.href, { allowHttp: url.protocol === 'http:' });
+  return createProxiedSorobanRpc();
 }
 
 /** Simulation adds the Soroban resource footprint and fees before Freighter signing. */

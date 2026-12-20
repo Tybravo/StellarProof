@@ -184,5 +184,9 @@ const QueueWebhookDeliverySchema = new Schema<IQueueWebhookDelivery>(
 QueueWebhookDeliverySchema.index({ registrationId: 1, eventId: 1 }, { unique: true });
 QueueWebhookDeliverySchema.index({ status: 1, nextAttemptAt: 1, createdAt: 1 });
 
-export default (mongoose.models.WebhookDelivery as mongoose.Model<IQueueWebhookDelivery> | undefined) ??
-  mongoose.model<IQueueWebhookDelivery>("WebhookDelivery", QueueWebhookDeliverySchema);
+// The queue needs its own model name: "WebhookDelivery" is taken by the replay
+// schema above, which would silently discard every queued delivery.
+export default (mongoose.models.QueuedWebhookDelivery as
+  | mongoose.Model<IQueueWebhookDelivery>
+  | undefined) ??
+  mongoose.model<IQueueWebhookDelivery>("QueuedWebhookDelivery", QueueWebhookDeliverySchema);

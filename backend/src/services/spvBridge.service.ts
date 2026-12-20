@@ -15,6 +15,7 @@ import { z } from "zod";
 import { env } from "../config/env";
 import { AppError } from "../errors/AppError";
 import { assertCid, XdrValidationError } from "../utils/xdr";
+import { DEFAULT_SPV_TIMEOUT_MS, withSpvRetry } from "../utils/spvRetry";
 
 export interface SpvBridgeRequest {
   mediaCid: string;
@@ -44,6 +45,10 @@ export interface SpvBridgeConfig {
   fetchTimeoutMs: number;
   maxMediaBytes: number;
   maxManifestBytes: number;
+  /** Extra attempts after a transient failure. */
+  maxRetries?: number;
+  /** Delay before the first retry; doubles on each further retry. */
+  retryDelayMs?: number;
 }
 
 /** A gateway fetch failed before a verdict could be reached. */
@@ -218,14 +223,22 @@ export class SpvBridgeService {
     };
   }
 
-  private async fetchBytes(cid: string, maxBytes: number): Promise<Buffer> {
+  private fetchBytes(cid: string, maxBytes: number): Promise<Buffer> {
+    return withSpvRetry((signal) => this.fetchBytesOnce(cid, maxBytes, signal), {
+      cid,
+      timeoutMs: this.config.fetchTimeoutMs,
+      maxRetries: this.config.maxRetries,
+      retryDelayMs: this.config.retryDelayMs,
+      isRetryable: (error) => error instanceof SpvBridgeError && error.retryable,
+    });
+  }
+
+  private async fetchBytesOnce(cid: string, maxBytes: number, signal: AbortSignal): Promise<Buffer> {
     const url = `${this.config.networkGatewayUrl.replace(/\/+$/, "")}/${cid}`;
 
     let response: Response;
     try {
-      response = await this.fetchFn(url, {
-        signal: AbortSignal.timeout(this.config.fetchTimeoutMs),
-      });
+      response = await this.fetchFn(url, { signal });
     } catch (err) {
       throw new SpvBridgeError(
         `Gateway request for ${cid} failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -291,7 +304,8 @@ export class SpvBridgeService {
 export const spvBridgeService = new SpvBridgeService({
   enableMockFallback: true,
   networkGatewayUrl: env.PINATA_GATEWAY_URL,
-  fetchTimeoutMs: env.SPV_FETCH_TIMEOUT_MS || 15_000,
+  fetchTimeoutMs: env.SPV_FETCH_TIMEOUT_MS || DEFAULT_SPV_TIMEOUT_MS,
+  maxRetries: env.SPV_FETCH_MAX_RETRIES,
   maxMediaBytes: env.SPV_MAX_MEDIA_BYTES || 100 * 1024 * 1024,
   maxManifestBytes: env.SPV_MAX_MANIFEST_BYTES || 10 * 1024 * 1024,
 });

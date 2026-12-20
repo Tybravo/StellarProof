@@ -13,13 +13,13 @@ import { SpvBridgeService, SpvBridgeConfig, SpvBridgeResult } from "../spvBridge
  * Valid Stellar public key for testing (G... format, Ed25519)
  */
 const VALID_REQUESTER =
-  "GBRPYHIL2CI3WHPSKYNYG32THPJJCGQLKJG7XEFKB7YXYIYHJCPWB2CA";
+  "GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN";
 
 /**
  * Valid IPFS CID v1 for testing
  */
-const VALID_MEDIA_CID = "bafkreidvyb6p3wq3vy5j7rvycgpbxmrjgcbvnqc3xvgswhsf7z5sxu2xq";
-const VALID_MANIFEST_CID = "bafkreidvyb6p3wq3vy5j7rvycgpbxmrjgcbvnqc3xvgswhsf7z5sxu2yy";
+const VALID_MEDIA_CID = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG";
+const VALID_MANIFEST_CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
 const defaultConfig: SpvBridgeConfig = {
   enableMockFallback: true,
@@ -64,7 +64,7 @@ describe("SpvBridgeService - Mock Verifier", () => {
       });
 
       const result2 = await service.verify({
-        mediaCid: "bafkreidvyb6p3wq3vy5j7rvycgpbxmrjgcbvnqc3xvgswhsf7z5sxu2zz",
+        mediaCid: "QmT5NvUtoM5nWFfrQdVrFtvGfKFmG7AHE8P34isapyhCxX",
         manifestCid: VALID_MANIFEST_CID,
         requester: VALID_REQUESTER,
         useMock: true,
@@ -150,7 +150,7 @@ describe("SpvBridgeService - Mock Verifier", () => {
       });
 
       const result2 = await service.verify({
-        mediaCid: "bafkreidvyb6p3wq3vy5j7rvycgpbxmrjgcbvnqc3xvgswhsf7z5sxu2zz",
+        mediaCid: "QmT5NvUtoM5nWFfrQdVrFtvGfKFmG7AHE8P34isapyhCxX",
         manifestCid: VALID_MANIFEST_CID,
         requester: VALID_REQUESTER,
         useMock: true,
@@ -163,7 +163,7 @@ describe("SpvBridgeService - Mock Verifier", () => {
       const service = new SpvBridgeService(defaultConfig);
 
       const otherRequester =
-        "GCZR5J45Y66JBWP3Z5MVJVMQHKJ3U7R5GPXQ4VPV2XWRZTMZQLZPXBHO";
+        "GCFIOX77D2ZYIUKXPLGVV7XEAVCWK2G5PSE6BEEGHICVPPD26SPRPPVB";
 
       const result1 = await service.verify({
         mediaCid: VALID_MEDIA_CID,
@@ -430,7 +430,7 @@ describe("SpvBridgeService - Mock Verifier", () => {
 
       // Verify signature changes with any input change
       const result3 = await service.verify({
-        mediaCid: "bafkreidvyb6p3wq3vy5j7rvycgpbxmrjgcbvnqc3xvgswhsf7z5sxu2zz",
+        mediaCid: "QmT5NvUtoM5nWFfrQdVrFtvGfKFmG7AHE8P34isapyhCxX",
         manifestCid: VALID_MANIFEST_CID,
         requester: VALID_REQUESTER,
         useMock: true,

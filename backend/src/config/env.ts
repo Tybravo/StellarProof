@@ -161,7 +161,7 @@ export const env = {
   VERIFICATION_WORKER_BATCH_SIZE: optionalPositiveIntEnv("VERIFICATION_WORKER_BATCH_SIZE", 10),
   VERIFICATION_WORKER_MAX_ATTEMPTS: optionalPositiveIntEnv("VERIFICATION_WORKER_MAX_ATTEMPTS", 3),
   VERIFICATION_WORKER_RETRY_BASE_MS: optionalPositiveIntEnv("VERIFICATION_WORKER_RETRY_BASE_MS", 1000),
-  VERIFICATION_WORKER_LEASE_MS: optionalPositiveIntEnv("VERIFICATION_WORKER_LEASE_MS", 300000),
+  VERIFICATION_WORKER_LEASE_MS: optionalPositiveIntEnv("VERIFICATION_WORKER_LEASE_MS", 480000),
   /** Requests one worker process works on at the same time. */
   VERIFICATION_WORKER_CONCURRENCY: optionalPositiveIntEnv("VERIFICATION_WORKER_CONCURRENCY", 1),
   /** How often each worker records its heartbeat. */
@@ -170,7 +170,9 @@ export const env = {
   WORKER_HEARTBEAT_STALE_MS: optionalPositiveIntEnv("WORKER_HEARTBEAT_STALE_MS", 60000),
   
   /** SPV verification configuration */
-  SPV_FETCH_TIMEOUT_MS: optionalPositiveIntEnv("SPV_FETCH_TIMEOUT_MS", 15000),
+  SPV_FETCH_TIMEOUT_MS: optionalPositiveIntEnv("SPV_FETCH_TIMEOUT_MS", 30000),
+  /** Extra attempts after a transient gateway failure; 0 disables retries. */
+  SPV_FETCH_MAX_RETRIES: optionalNonNegativeIntEnv("SPV_FETCH_MAX_RETRIES", 2),
   SPV_MAX_MEDIA_BYTES: optionalPositiveIntEnv("SPV_MAX_MEDIA_BYTES", 100 * 1024 * 1024),
   SPV_MAX_MANIFEST_BYTES: optionalPositiveIntEnv("SPV_MAX_MANIFEST_BYTES", 10 * 1024 * 1024),
   

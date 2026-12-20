@@ -7,6 +7,16 @@ export interface InvoiceLineItem {
 
 export type InvoiceStatus = "paid" | "pending" | "overdue";
 
+export type PaymentMethodType = "card" | "bank_transfer" | "crypto";
+
+export interface PaymentMethod {
+  type: PaymentMethodType;
+  /** Card network or asset code, e.g. "Visa" or "XLM". */
+  brand?: string;
+  /** Last four digits only; full account numbers never reach the client. */
+  last4?: string;
+}
+
 export interface Invoice {
   id: string;
   issuedAt: string;
@@ -16,6 +26,8 @@ export interface Invoice {
   billedToEmail: string;
   lineItems: InvoiceLineItem[];
   currency: "USD";
+  /** Absent when no payment has been recorded for the invoice. */
+  paymentMethod?: PaymentMethod;
 }
 
 export type SubscriptionStatus = "active" | "trialing" | "past_due" | "canceled";
@@ -83,6 +95,7 @@ export async function fetchInvoices(email: string): Promise<Invoice[]> {
           billedToName: "StellarProof User",
           billedToEmail: email,
           currency: "USD",
+          paymentMethod: { type: "card", brand: "Visa", last4: "4242" },
           lineItems: [
             { description: "Verification requests (Pro plan)", quantity: 1, unitPrice: 49 },
             { description: "Additional certificate mints", quantity: 12, unitPrice: 1.5 },
@@ -96,6 +109,7 @@ export async function fetchInvoices(email: string): Promise<Invoice[]> {
           billedToName: "StellarProof User",
           billedToEmail: email,
           currency: "USD",
+          paymentMethod: { type: "crypto", brand: "XLM" },
           lineItems: [
             { description: "Verification requests (Pro plan)", quantity: 1, unitPrice: 49 },
             { description: "Additional certificate mints", quantity: 4, unitPrice: 1.5 },

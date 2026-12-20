@@ -59,9 +59,35 @@ should deduplicate by event `id`, since retries can repeat the same event with a
 fresh timestamp and signature. Delivery attempts use exponential backoff and
 move to `dead_letter` after the configured attempt limit.
 
+Redirects are not followed; a `3xx` response counts as a failed attempt.
+
 ## Delivery history
 
 `GET /api/v1/developer/webhooks/:id/deliveries?limit=20&skip=0` returns the
 registration's stored delivery status, attempt count, response code, latency,
 and a bounded payload preview. The endpoint only returns records owned by the
 authenticated user.
+
+## Limits
+
+| Limit | Variable | Default |
+| --- | --- | --- |
+| Serialized event body | `WEBHOOK_MAX_PAYLOAD_BYTES` | 16384 (minimum 1024) |
+| Active webhooks per developer | `WEBHOOK_MAX_ACTIVE_PER_DEVELOPER` | 10 |
+| Delivery attempts per registration per minute | `WEBHOOK_MAX_DELIVERIES_PER_MINUTE` | 60 |
+
+- An oversized body has its longest string values shortened to end in `...`; it
+  remains valid JSON and keeps `id`, `type` and `occurredAt`.
+- The active-webhook cap counts account registrations and app webhooks together.
+  Creating or reactivating past it returns `409 WEBHOOK_LIMIT_REACHED`.
+  Developers already above the cap keep their webhooks but cannot add more.
+- Deliveries over the rate cap stay `pending` until the next minute and do not
+  use up a retry attempt.
+
+## Job notifications
+
+When a job reaches `completed` or `failed`, the backend notifies its owner by
+webhook, by the SSE stream at `/api/v1/verification/jobs/:id/stream`, and by
+email when `SMTP_HOST` and `EMAIL_FROM` are set. SSE subscribers only receive
+transitions applied by the process they are connected to, so changes made by a
+separate verification worker process are not pushed to them.

@@ -10,6 +10,7 @@ import {
   Award,
   Receipt,
   Settings,
+  Webhook,
   LogOut,
   Menu,
   X,
@@ -31,6 +32,7 @@ const LINKS: SidebarLink[] = [
   { href: "/dashboard/assets", label: "Assets", icon: Package },
   { href: "/dashboard/certificates", label: "Certificates", icon: Award },
   { href: "/dashboard/billing", label: "Billing", icon: Receipt },
+  { href: "/dashboard/developer/webhooks", label: "Webhooks", icon: Webhook },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
   { href: "/dashboard/developer/webhooks/deliveries", label: "Webhook logs", icon: Webhook },
 ];
