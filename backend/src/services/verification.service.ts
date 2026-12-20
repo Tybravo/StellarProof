@@ -28,7 +28,7 @@ import { VerificationRequestEventStatus } from "../types/verificationRequestEven
 import type { IVerificationRequestEvent } from "../types/verificationRequestEvent.types";
 import { statusStreamService } from "./statusStream.service";
 import { createWebhookEvent, webhookService } from "./webhook.service";
-import type { WebhookEvent } from "../types/webhook.types";
+import { notificationService } from "./notification.service";
 import logger from "../utils/logger";
 
 function assertValidObjectId(id: string): void {
@@ -92,48 +92,21 @@ function assertJobOwner(jobOrId: IVerificationJob | string, requesterOrPublicKey
   }
 }
 
-async function dispatchWebhook(job: IVerificationJob, event: VerificationWebhookEvent): Promise<void> {
+async function dispatchCreatedWebhook(job: IVerificationJob): Promise<void> {
   const jobId = String(job._id);
-  let payload: WebhookEvent;
-  switch (event) {
-    case VerificationWebhookEvent.COMPLETED:
-      payload = createWebhookEvent(event, {
-        jobId,
-        contentHash: job.contentHash,
-        status: job.status,
-        ...(job.certificateId ? { certificateId: job.certificateId } : {}),
-        ...(job.stellarTransactionHash ? { txHash: job.stellarTransactionHash } : {}),
-      });
-      break;
-    case VerificationWebhookEvent.FAILED:
-      payload = createWebhookEvent(event, {
-        jobId,
-        contentHash: job.contentHash,
-        status: job.status,
-        ...(job.errorMessage ? { errorMessage: job.errorMessage } : {}),
-      });
-      break;
-    case VerificationWebhookEvent.MINTED:
-      if (!job.certificateId) return;
-      payload = createWebhookEvent(event, {
-        jobId,
-        contentHash: job.contentHash,
-        certificateId: job.certificateId,
-        ...(job.stellarTransactionHash ? { txHash: job.stellarTransactionHash } : {}),
-      });
-      break;
-    case VerificationWebhookEvent.JOB_CREATED:
-      payload = createWebhookEvent(event, { jobId, contentHash: job.contentHash, status: job.status });
-      break;
-    case VerificationWebhookEvent.KMS_KEY_ROTATED:
-      return;
-  }
   try {
-    await webhookService.enqueueForStellarPublicKey(job.ownerPublicKey, payload);
+    await webhookService.enqueueForStellarPublicKey(
+      job.ownerPublicKey,
+      createWebhookEvent(VerificationWebhookEvent.JOB_CREATED, {
+        jobId,
+        contentHash: job.contentHash,
+        status: job.status,
+      })
+    );
   } catch (error: unknown) {
     logger.error("Failed to enqueue verification webhook", {
       jobId,
-      event,
+      event: VerificationWebhookEvent.JOB_CREATED,
       error: error instanceof Error ? error.message : String(error),
     });
   }
@@ -156,7 +129,7 @@ async function createJob(dto: CreateVerificationJobDTO): Promise<IVerificationJo
     VerificationStatus.PENDING
   );
 
-  await dispatchWebhook(job.toObject<IVerificationJob>(), VerificationWebhookEvent.JOB_CREATED);
+  await dispatchCreatedWebhook(job.toObject<IVerificationJob>());
 
   return job.toObject<IVerificationJob>();
 }
@@ -250,7 +223,7 @@ async function retryJob(id: string, requester: VerificationJobAccessContext): Pr
       throw error;
     }
     await statusStreamService.broadcast(String(newJob._id), VerificationStatus.PENDING);
-    await dispatchWebhook(newJob.toObject<IVerificationJob>(), VerificationWebhookEvent.JOB_CREATED);
+    await dispatchCreatedWebhook(newJob.toObject<IVerificationJob>());
     return newJob.toObject<IVerificationJob>();
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
@@ -390,19 +363,17 @@ async function updateJobStatus(
 
   await job.save();
 
-  await statusStreamService.broadcast(String(job._id), nextStatus, {
-    teeAttestationHash: job.teeAttestationHash,
-    teeSignature: job.teeSignature,
-    codeMeasurementHash: job.codeMeasurementHash,
-    stellarTransactionHash: job.stellarTransactionHash,
-    errorMessage: job.errorMessage,
-  });
-
   const updatedJob = job.toObject<IVerificationJob>();
-  if (nextStatus === VerificationStatus.FAILED) await dispatchWebhook(updatedJob, VerificationWebhookEvent.FAILED);
-  if (nextStatus === VerificationStatus.COMPLETED) {
-    await dispatchWebhook(updatedJob, VerificationWebhookEvent.COMPLETED);
-    if (updatedJob.certificateId) await dispatchWebhook(updatedJob, VerificationWebhookEvent.MINTED);
+  if (nextStatus === VerificationStatus.COMPLETED || nextStatus === VerificationStatus.FAILED) {
+    await notificationService.notifyJobStatus(updatedJob);
+  } else {
+    await statusStreamService.broadcast(String(job._id), nextStatus, {
+      teeAttestationHash: job.teeAttestationHash,
+      teeSignature: job.teeSignature,
+      codeMeasurementHash: job.codeMeasurementHash,
+      stellarTransactionHash: job.stellarTransactionHash,
+      errorMessage: job.errorMessage,
+    });
   }
 
   return updatedJob;
@@ -504,13 +475,8 @@ async function completeFromMintEvent(
     job.certificateId = event.certificateId;
     recordTimelineEntry(job, VerificationStatus.COMPLETED, "oracle", event.transactionHash);
     await job.save();
-    await statusStreamService.broadcast(String(job._id), VerificationStatus.COMPLETED, {
-      stellarTransactionHash: event.transactionHash,
-      certificateId: event.certificateId,
-    });
     const completedJob = job.toObject<IVerificationJob>();
-    await dispatchWebhook(completedJob, VerificationWebhookEvent.COMPLETED);
-    await dispatchWebhook(completedJob, VerificationWebhookEvent.MINTED);
+    await notificationService.notifyJobStatus(completedJob);
     return completedJob;
   }
   return job.toObject<IVerificationJob>();
@@ -518,7 +484,7 @@ async function completeFromMintEvent(
 
 export const verificationService = {
   createJob,
-  dispatchJobCreated: (job: IVerificationJob): Promise<void> => dispatchWebhook(job, VerificationWebhookEvent.JOB_CREATED),
+  dispatchJobCreated: dispatchCreatedWebhook,
   getJob,
   getJobsByOwner,
   listJobs,
@@ -567,10 +533,7 @@ export const verificationService = {
 
       if (!failedJob) continue;
       failedCount += 1;
-      await statusStreamService.broadcast(String(failedJob._id), VerificationStatus.FAILED, {
-        errorMessage: failureReason,
-      });
-      await dispatchWebhook(failedJob, VerificationWebhookEvent.FAILED);
+      await notificationService.notifyJobStatus(failedJob);
     }
     return failedCount;
   },

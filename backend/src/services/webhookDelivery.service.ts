@@ -32,6 +32,8 @@ import type {
 import { AppError } from "../errors/AppError";
 import { computeHMAC } from "../utils/signature";
 import logger from "../utils/logger";
+import { webhookLimits } from "../config/webhookLimits";
+import { capWebhookPayload } from "../utils/webhookPayload";
 
 // ---------------------------------------------------------------------------
 // Signature/trace headers sent with every (re-)dispatch
@@ -136,7 +138,9 @@ export class WebhookDeliveryService {
   async createAndDispatch(
     dto: CreateWebhookDeliveryDTO
   ): Promise<IWebhookDelivery> {
-    const payloadString = JSON.stringify(dto.payload);
+    const payloadString = JSON.stringify(
+      capWebhookPayload(dto.payload, webhookLimits().maxPayloadBytes)
+    );
     const signature = computeHMAC(payloadString, dto.secret);
 
     const created = await WebhookDeliveryModel.create({

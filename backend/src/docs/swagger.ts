@@ -31,24 +31,21 @@ const options: swaggerJsdoc.Options = {
       schemas: {
         HealthCheckResponse: {
           type: 'object',
+          required: [ 'status', 'service', 'timestamp', 'uptime', 'database' ],
           properties: {
-            status: {
-              type: 'string',
-              example: 'ok',
-            },
-            timestamp: {
-              type: 'string',
-              format: 'date-time',
-              example: '2026-04-21T16:00:00.000Z',
-            },
-            uptime: {
-              type: 'number',
-              example: 123.45,
-            },
+            status: { type: 'string', enum: [ 'ok', 'degraded' ], example: 'ok' },
+            service: { type: 'string', example: 'stellarproof-backend' },
+            timestamp: { type: 'string', format: 'date-time', example: '2026-04-21T16:00:00.000Z' },
+            uptime: { type: 'number', example: 123.45 },
             database: {
-              type: 'string',
-              enum: ['connected', 'disconnected'],
-              example: 'connected',
+              type: 'object',
+              properties: {
+                status: {
+                  type: 'string',
+                  enum: [ 'connected', 'disconnected', 'connecting', 'disconnecting', 'unknown' ],
+                  example: 'connected',
+                },
+              },
             },
           },
         },

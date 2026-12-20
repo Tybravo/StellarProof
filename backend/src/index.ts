@@ -10,6 +10,7 @@ import { startStorageHealthJob } from "./jobs/storageHealth.job";
 import { startKmsRotationJob } from "./jobs/kmsRotation.job";
 import { startWebhookDeliveryJob } from "./jobs/webhookDelivery.job";
 import { statusStreamService } from "./services/statusStream.service";
+import { notificationService } from "./services/notification.service";
 
 function hasCloudinaryConfig(): boolean {
   return Boolean(
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
     console.log(`[Server] ${signal} received — shutting down gracefully`);
     await statusStreamService.disconnectAll();
     server.close(async () => {
+      await notificationService.flush();
       await disconnectDatabase();
       console.log("[Server] HTTP server closed");
       process.exit(0);
