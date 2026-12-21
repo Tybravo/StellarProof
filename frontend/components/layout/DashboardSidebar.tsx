@@ -15,7 +15,6 @@ import {
   LogOut,
   Menu,
   X,
-  Webhook,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useModal } from "@/components/ui/ModalProvider";

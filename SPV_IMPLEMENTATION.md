@@ -13,6 +13,7 @@ This implementation adds a Sealed Provenance Vault (SPV) middleware that interce
    - Checks `req.body.isSealed` flag
    - Routes file buffer to KMS service for encryption
    - Attaches encrypted data to request for downstream processing
+   - Logs encryption status
 
 2. **backend/src/services/spv.service.ts**
    - Business logic for SPV operations
@@ -20,6 +21,7 @@ This implementation adds a Sealed Provenance Vault (SPV) middleware that interce
    - SPV record management (create, read, update)
    - File decryption functionality
    - Integration with KMS key management
+   - Database interaction for SPV record storage
 
 3. **backend/src/controllers/spv.controller.ts**
    - HTTP request/response handling
@@ -27,6 +29,7 @@ This implementation adds a Sealed Provenance Vault (SPV) middleware that interce
    - Error handling with appropriate status codes
    - Asset and SPV record creation
    - CRUD operations for SPV records
+   - File decryption endpoint
 
 4. **backend/src/routes/spv.routes.ts**
    - API endpoint definitions
