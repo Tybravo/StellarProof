@@ -13,6 +13,7 @@ import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertCircle, Loader2 } from "lucide-react";
 import Header from "../../../../components/Header";
+import SdkDocsSection from "@/components/developer/SdkDocsSection";
 
 // swagger-ui-react reads `window` at module init time, so it must be
 // loaded client-side only; ssr: false keeps it out of the server bundle.
@@ -51,6 +52,8 @@ export default function DeveloperApiDocsPage() {
             Interactive reference for the StellarProof backend API, generated from the live OpenAPI spec.
           </p>
         </div>
+
+        <SdkDocsSection />
 
         {specAvailable === null && (
           <div className="flex items-center justify-center gap-2 py-24 text-gray-500 dark:text-gray-400">

@@ -4,16 +4,18 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, Loader2, Webhook as WebhookIcon } from "lucide-react";
+import { AlertCircle, Loader2, Send, Webhook as WebhookIcon } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import RevealKeyModal from "@/components/developer/RevealKeyModal";
 import {
   createWebhook,
   listWebhooks,
+  sendTestWebhook,
   WEBHOOK_EVENTS,
   type Webhook,
   type WebhookEvent,
+  type WebhookTestResult,
 } from "@/services/webhookService";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
@@ -72,6 +74,10 @@ export default function WebhooksPage() {
   const [reloadToken, setReloadToken] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testEventById, setTestEventById] = useState<Record<string, WebhookEvent>>({});
+  const [testResultById, setTestResultById] = useState<Record<string, WebhookTestResult>>({});
+  const [testErrorById, setTestErrorById] = useState<Record<string, string>>({});
 
   const {
     register,
@@ -124,6 +130,36 @@ export default function WebhooksPage() {
       setSaveError(errorMessage(err));
     }
   });
+
+  const handleSendTest = useCallback(
+    async (webhook: Webhook) => {
+      const fallbackEvent = (webhook.events.find((e) =>
+        WEBHOOK_EVENTS.some((item) => item.value === e),
+      ) ?? "verification.completed") as WebhookEvent;
+      const event = testEventById[webhook.id] ?? fallbackEvent;
+
+      setTestingId(webhook.id);
+      setTestErrorById((prev) => {
+        const next = { ...prev };
+        delete next[webhook.id];
+        return next;
+      });
+
+      try {
+        const result = await sendTestWebhook(webhook.id, event, { token });
+        setTestResultById((prev) => ({ ...prev, [webhook.id]: result }));
+        addToast({
+          type: result.ok ? "success" : "error",
+          message: `Test webhook returned HTTP ${result.statusCode}.`,
+        });
+      } catch (err) {
+        setTestErrorById((prev) => ({ ...prev, [webhook.id]: errorMessage(err) }));
+      } finally {
+        setTestingId((current) => (current === webhook.id ? null : current));
+      }
+    },
+    [addToast, testEventById, token],
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -228,19 +264,100 @@ export default function WebhooksPage() {
 
         {webhooks.length > 0 && (
           <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white dark:divide-white/5 dark:border-white/10 dark:bg-darkblue">
-            {webhooks.map((webhook) => (
-              <li key={webhook.id} className="space-y-1 px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <span className="break-all text-sm font-medium text-gray-900 dark:text-white">
-                    {webhook.url}
-                  </span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
-                    {webhook.isActive ? "Active" : "Paused"}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{webhook.events.join(", ")}</p>
-              </li>
-            ))}
+            {webhooks.map((webhook) => {
+              const selectedEvent = (testEventById[webhook.id] ??
+                webhook.events.find((e) => WEBHOOK_EVENTS.some((item) => item.value === e)) ??
+                "verification.completed") as WebhookEvent;
+              const isTesting = testingId === webhook.id;
+              const testResult = testResultById[webhook.id];
+              const testError = testErrorById[webhook.id];
+
+              return (
+                <li key={webhook.id} className="space-y-3 px-4 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <span className="break-all text-sm font-medium text-gray-900 dark:text-white">
+                        {webhook.url}
+                      </span>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {webhook.events.join(", ")}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        {webhook.isActive ? "Active" : "Paused"}
+                      </span>
+                      <select
+                        aria-label={`Test event for ${webhook.url}`}
+                        value={selectedEvent}
+                        onChange={(e) =>
+                          setTestEventById((prev) => ({
+                            ...prev,
+                            [webhook.id]: e.target.value as WebhookEvent,
+                          }))
+                        }
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                      >
+                        {WEBHOOK_EVENTS.map((event) => (
+                          <option key={event.value} value={event.value}>
+                            {event.value}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleSendTest(webhook)}
+                        disabled={isTesting}
+                        aria-label={`Send test webhook to ${webhook.url}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                      >
+                        {isTesting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {isTesting ? "Sending…" : "Send test"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {testError && (
+                    <p
+                      role="alert"
+                      className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300"
+                    >
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {testError}
+                    </p>
+                  )}
+
+                  {testResult && (
+                    <div
+                      data-testid={`webhook-test-response-${webhook.id}`}
+                      className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs dark:border-white/10 dark:bg-white/5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={
+                            testResult.ok
+                              ? "rounded-full bg-green-100 px-2 py-0.5 font-semibold text-green-700 dark:bg-green-900/30 dark:text-green-300"
+                              : "rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                          }
+                        >
+                          HTTP {testResult.statusCode}
+                        </span>
+                        <span className="text-gray-500 dark:text-gray-400">
+                          {testResult.event} · {testResult.durationMs}ms
+                        </span>
+                      </div>
+                      <pre className="overflow-x-auto rounded-lg bg-gray-900 p-2.5 font-mono text-[11px] text-gray-100">
+                        {JSON.stringify(testResult.responseBody, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
