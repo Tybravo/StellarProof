@@ -298,20 +298,25 @@ Guidelines:
 
 ## 8. Import and Path Conventions
 
-The frontend supports the `@/*` alias.
+`frontend/tsconfig.json` maps `@/*` to `./*` relative to the frontend directory. For example, `@/components/Header` resolves to `frontend/components/Header.tsx`. Next.js resolves the TypeScript mapping, and `frontend/jest.config.ts` maps the same prefix to Jest's frontend root.
 
-Example:
+Use `@/` to reach across frontend directories and relative paths for files that belong to the same feature. Use the workspace package name for dependencies outside the frontend.
 
-```ts
-import Button from "@/components/ui/Button";
-import type { WalletAccount } from "@/types/wallet";
+### 8.1 Import order
+
+1. Keep directives such as `"use client"` at the top of the file.
+2. Group external packages first, followed by frontend alias imports and then relative imports. Leave a blank line between groups.
+3. Use `import type` or an inline `type` modifier for type-only names. Keep side-effect imports in the order required by the module.
+
+```tsx
+"use client";
+
+import { useState } from "react";
+
+import Header from "@/components/Header";
+
+import { loadOpenApiDocument, type OpenApiDocument } from "./openapi";
 ```
-
-Use the alias for frontend-root imports where appropriate.
-
-Prefer type-only imports when importing types exclusively.
-
-Keep imports organized and consistent with the surrounding file.
 
 ## 9. Type Safety Best Practices
 
