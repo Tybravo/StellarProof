@@ -1,88 +1,72 @@
-/**
- * Interactive Swagger/API Docs Viewer
- * Renders the backend's OpenAPI spec (served at `/api-docs.json` by
- * backend/src/docs/swagger.ts) directly in the developer dashboard using
- * Swagger UI React, instead of linking out to the standalone /api-docs
- * page served by the Express app.
- *
- * @see Issue #652 - Add Interactive Swagger/API Docs Viewer Component
- */
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertCircle, Loader2 } from "lucide-react";
-import Header from "../../../../components/Header";
-import SdkDocsSection from "@/components/developer/SdkDocsSection";
+import { Loader2 } from "lucide-react";
 
-// swagger-ui-react reads `window` at module init time, so it must be
-// loaded client-side only; ssr: false keeps it out of the server bundle.
-const SwaggerUI = dynamic(() => import("swagger-ui-react"), { ssr: false });
+import InstallCommand from "./InstallCommand";
+import { loadOpenApiDocument, type OpenApiDocument } from "./openapi";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-const SPEC_URL = `${API_BASE_URL}/api-docs.json`;
+function LoadingReference() {
+  return (
+    <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-600 dark:text-gray-400">
+      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+      Loading API specification…
+    </p>
+  );
+}
+
+const SwaggerReference = dynamic(() => import("./SwaggerReference"), {
+  ssr: false,
+  loading: LoadingReference,
+});
+
+type ReferenceState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; spec: OpenApiDocument };
 
 export default function DeveloperApiDocsPage() {
-  const [specAvailable, setSpecAvailable] = useState<boolean | null>(null);
+  const [state, setState] = useState<ReferenceState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch(SPEC_URL, { method: "GET" })
-      .then((res) => {
-        if (!cancelled) setSpecAvailable(res.ok);
-      })
-      .catch(() => {
-        if (!cancelled) setSpecAvailable(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const controller = new AbortController();
+    loadOpenApiDocument(controller.signal).then((spec) => {
+      if (!controller.signal.aborted) setState({ status: "ready", spec });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setState({
+          status: "error",
+          message: error instanceof Error ? error.message : "Could not load the API specification.",
+        });
+      }
+    });
+    return () => controller.abort();
+  }, [attempt]);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-[#020617] font-sans">
-      <Header />
-
-      <main id="main-content" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
-        <div className="mb-8">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-gray-900 dark:text-white">
-            API Documentation
-          </h1>
-          <p className="mt-2 text-base text-gray-500 dark:text-gray-400">
-            Interactive reference for the StellarProof backend API, generated from the live OpenAPI spec.
-          </p>
+    <div className="mx-auto max-w-6xl space-y-6 text-gray-900 dark:text-gray-100">
+      <header>
+        <h1 className="text-3xl font-bold tracking-tight">API Reference</h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">Explore StellarProof endpoints, parameters, and response schemas.</p>
+      </header>
+      <InstallCommand />
+      {state.status === "loading" && <LoadingReference />}
+      {state.status === "error" && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <p>{state.message}</p>
+          <button type="button" className="mt-2 rounded px-1 py-2 font-semibold underline focus-visible:ring-2 focus-visible:ring-primary"
+            onClick={() => { setState({ status: "loading" }); setAttempt((value) => value + 1); }}>
+            Retry loading API reference
+          </button>
         </div>
-
-        <SdkDocsSection />
-
-        {specAvailable === null && (
-          <div className="flex items-center justify-center gap-2 py-24 text-gray-500 dark:text-gray-400">
-            <Loader2 className="w-5 h-5 animate-spin" aria-hidden />
-            <span className="text-sm">Loading API specification…</span>
-          </div>
-        )}
-
-        {specAvailable === false && (
-          <div className="flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4">
-            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden />
-            <div>
-              <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
-                Could not reach the API specification at {SPEC_URL}.
-              </p>
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                Make sure the backend is running locally, or set NEXT_PUBLIC_API_URL to point at a reachable
-                StellarProof API instance.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {specAvailable && (
-          <div className="rounded-2xl border border-gray-200 dark:border-white/10 bg-white overflow-hidden">
-            <SwaggerUI url={SPEC_URL} docExpansion="list" defaultModelsExpandDepth={-1} />
-          </div>
-        )}
-      </main>
+      )}
+      {state.status === "ready" && (
+        Object.keys(state.spec.paths).some((path) => path.startsWith("/"))
+          ? <SwaggerReference spec={state.spec} />
+          : <p role="status" className="text-sm text-gray-600 dark:text-gray-400">This API specification has no endpoints.</p>
+      )}
     </div>
   );
 }
