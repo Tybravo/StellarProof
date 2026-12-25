@@ -134,4 +134,57 @@ describe("WebhooksPage", () => {
     expect(await screen.findByText(URL_VALUE)).toBeInTheDocument();
     expect(screen.getByText("Paused")).toBeInTheDocument();
   });
+
+  it("fires a test webhook payload and displays the JSON response", async () => {
+    fetchMock
+      .mockReturnValueOnce(
+        reply([{ id: "wh-1", url: URL_VALUE, events: ["verification.completed"], isActive: true }]),
+      )
+      .mockReturnValueOnce(
+        reply({
+          webhookId: "wh-1",
+          targetUrl: URL_VALUE,
+          event: "certificate.minted",
+          statusCode: 200,
+          ok: true,
+          durationMs: 42,
+          responseBody: { received: true, id: "evt_123" },
+          sentAt: "2026-12-22T12:00:00.000Z",
+        }),
+      );
+    const user = userEvent.setup();
+    render(<WebhooksPage />);
+
+    await screen.findByText(URL_VALUE);
+    await user.selectOptions(
+      screen.getByLabelText(`Test event for ${URL_VALUE}`),
+      "certificate.minted",
+    );
+    await user.click(screen.getByRole("button", { name: `Send test webhook to ${URL_VALUE}` }));
+
+    const responsePanel = await screen.findByTestId("webhook-test-response-wh-1");
+    expect(responsePanel).toHaveTextContent("HTTP 200");
+    expect(responsePanel).toHaveTextContent("certificate.minted · 42ms");
+    expect(responsePanel).toHaveTextContent('"received": true');
+
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe(`${WEBHOOKS_ENDPOINT}/wh-1/test`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ event: "certificate.minted" });
+  });
+
+  it("shows an error alert when sending a test webhook fails", async () => {
+    fetchMock
+      .mockReturnValueOnce(
+        reply([{ id: "wh-2", url: URL_VALUE, events: ["job.created"], isActive: true }]),
+      )
+      .mockReturnValueOnce(reply("Endpoint timed out", 504));
+    const user = userEvent.setup();
+    render(<WebhooksPage />);
+
+    await screen.findByText(URL_VALUE);
+    await user.click(screen.getByRole("button", { name: `Send test webhook to ${URL_VALUE}` }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Endpoint timed out");
+  });
 });

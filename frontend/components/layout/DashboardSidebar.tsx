@@ -33,6 +33,7 @@ const LINKS: SidebarLink[] = [
   { href: "/dashboard/assets", label: "Assets", icon: Package },
   { href: "/dashboard/certificates", label: "Certificates", icon: Award },
   { href: "/dashboard/billing", label: "Billing", icon: Receipt },
+  { href: "/dashboard/developer/jobs", label: "API Jobs", icon: Layers },
   { href: "/dashboard/developer/keys", label: "API Keys", icon: KeyRound },
   { href: "/dashboard/developer/docs", label: "API Reference", icon: BookOpen },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
