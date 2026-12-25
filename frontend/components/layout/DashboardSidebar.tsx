@@ -13,6 +13,7 @@ import {
   BookOpen,
   Settings,
   Webhook,
+  BookOpen,
   LogOut,
   Menu,
   X,
@@ -35,7 +36,7 @@ const LINKS: SidebarLink[] = [
   { href: "/dashboard/billing", label: "Billing", icon: Receipt },
   { href: "/dashboard/developer/jobs", label: "API Jobs", icon: Layers },
   { href: "/dashboard/developer/keys", label: "API Keys", icon: KeyRound },
-  { href: "/dashboard/developer/docs", label: "API Reference", icon: BookOpen },
+  { href: "/dashboard/developer/docs", label: "Developer Docs", icon: BookOpen },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
   { href: "/dashboard/developer/webhooks/deliveries", label: "Webhook logs", icon: Webhook },
 ];
