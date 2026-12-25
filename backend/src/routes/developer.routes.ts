@@ -56,6 +56,20 @@ import { VerificationWebhookEvent } from '../types/verification.types';
 
 const router = Router();
 
+// The shared API limiter populates these headers before developer routes run.
+function sendRateLimit(_req: Request, res: Response): void {
+  res.set('Cache-Control', 'no-store').json({
+    data: {
+      limit: res.getHeader('RateLimit-Limit') ?? null,
+      remaining: res.getHeader('RateLimit-Remaining') ?? null,
+      resetSeconds: res.getHeader('RateLimit-Reset') ?? null,
+    },
+  });
+}
+
+router.get('/rate-limit', protect, sendRateLimit);
+router.get('/sdk/rate-limit', verifyApiKey, sendRateLimit);
+
 const webhookEvents = Object.values(VerificationWebhookEvent) as [
   VerificationWebhookEvent,
   ...VerificationWebhookEvent[],
