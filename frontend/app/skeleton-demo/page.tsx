@@ -7,6 +7,8 @@ import {
   TableSkeleton, 
   WizardSkeleton 
 } from "../../components/ui/Skeleton";
+import EmptyJobs from "../../components/ui/EmptyStates/EmptyJobs";
+import JobsSkeleton from "../../components/developer/JobsSkeleton";
 import Header from "../../components/Header";
 
 export default function SkeletonDemo() {
@@ -53,6 +55,16 @@ export default function SkeletonDemo() {
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8">Wizard Skeleton</h2>
           <div className="p-8 rounded-3xl bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 shadow-xl">
              <WizardSkeleton />
+          </div>
+        </section>
+
+        <section>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8">API Jobs: Loading & Empty</h2>
+          <div className="space-y-8">
+            <JobsSkeleton view="table" count={3} />
+            <JobsSkeleton view="grid" count={3} />
+            <JobsSkeleton view="list" count={3} />
+            <EmptyJobs />
           </div>
         </section>
       </main>

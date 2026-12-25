@@ -13,6 +13,7 @@ frontend/components/ui/
 ├── Accordion.test.tsx
 ├── Button.tsx
 ├── EmptyStates/
+│   ├── EmptyJobs.tsx
 │   ├── EmptyState.tsx
 │   ├── EmptyVault.tsx
 │   ├── SearchNoResults.tsx
@@ -40,6 +41,7 @@ frontend/components/ui/
 | EmptyState | Default export | General empty-content presentation |
 | EmptyVault | Default export | Empty vault presentation |
 | SearchNoResults | Default export | Empty search-result presentation |
+| EmptyJobs | Default export | Empty API job list presentation |
 
 ---
 
@@ -788,6 +790,34 @@ export function SearchResults({ query }: { query: string }) {
 - Uses `role="status"` and the `search-no-results` test ID.
 
 Import this component directly from its file. It is not exported by the current `EmptyStates/index.ts` barrel.
+
+---
+
+## 11. EmptyJobs
+
+**File:** `frontend/components/ui/EmptyStates/EmptyJobs.tsx`
+
+Shown in place of the API job list when there are no jobs.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `onClearFilters` | `() => void` | — | Pass only while filters are active. Changes the message and shows a "Clear filters" button |
+| `ctaHref` | `string` | `/dashboard/developer/docs` | Link shown when no filters are active |
+| `ctaLabel` | `string` | `Read the API docs` | Label of that link |
+| `className` | `string` | — | Additional CSS classes |
+
+### Usage
+
+`JobsState` (`frontend/components/developer/JobsState.tsx`) picks between the loading skeleton,
+`EmptyJobs` and the loaded jobs:
+
+```tsx
+<JobsState isLoading={isLoading} count={jobs.length} view="grid" onClearFilters={hasFilters ? clearFilters : undefined}>
+  <JobGrid jobs={jobs} />
+</JobsState>
+```
 
 ---
 
