@@ -1,17 +1,17 @@
 
-# Frontend Environment Variables
+# Frontend Environment Variables and Secrets
 
-This document describes the environment variables used by the StellarProof frontend, including their purposes, example values, and configuration requirements.
+This document describes the StellarProof frontend's local `.env.example`, the environment variables read by frontend code, how to configure them on Vercel, and the rules for handling secrets.
 
-## 1. Environment File Setup
+## 1. Local Environment File Setup
 
-The frontend provides an example environment file:
+The frontend provides a committed template:
 
 ```text
 frontend/.env.example
 ```
 
-Create a local environment configuration:
+Create a local environment file from it:
 
 ```bash
 cp frontend/.env.example frontend/.env.local
@@ -23,144 +23,122 @@ On Windows PowerShell:
 Copy-Item frontend/.env.example frontend/.env.local
 ```
 
-Next.js automatically loads supported environment files from the frontend application directory.
+Next.js loads `frontend/.env.local` automatically. Restart the development server after changing environment variables. `frontend/.gitignore` ignores `.env*` except `!.env.example`; never commit `.env.local` or any file containing real credentials. Use placeholders in documentation and in `.env.example`.
 
-Do not commit `.env.local` or other files containing private credentials.
+`backend/.env.example` is a separate template for the Express backend and is not read by the Next.js frontend.
 
-## 2. Environment Variable Reference
+## 2. Variables Declared in `frontend/.env.example`
 
-The following table documents the variables declared in `.env.example` and additional variables referenced by the frontend source code.
+The `.env.example` file declares the following 11 variables. Values shown here are the safe development examples or placeholders from that file, not production credentials.
 
-### 2.1 Backend API Configuration
+### 2.1 Backend API
 
-| Variable | Example | Required? | Purpose |
+| Variable | Example / placeholder | Required? | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | Required for backend-dependent features | Defines the base URL of the StellarProof backend API. Used by frontend features that communicate with backend endpoints. |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | Required for backend-dependent features | Base URL of the StellarProof backend API. Used by the search page, billing dashboard (`GET /api/v1/users/me/subscription`, `GET /api/v1/users/me/invoices`), auth, KMS, webhooks, metrics, and API-key services. Defaults to `http://localhost:4000` when unset (`services/billingService.ts`, `services/auth.ts`, and others) |
 
-### 2.2 Stellar Network Configuration
+### 2.2 Stellar Network and Soroban
 
-| Variable | Example | Required? | Purpose |
+| Variable | Example / placeholder | Required? | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_STELLAR_NETWORK` | `testnet` | Optional | Specifies the expected Stellar network. Supported values are `mainnet`, `testnet`, and `futurenet`. Defaults to `testnet` when unset or invalid. |
-| `NEXT_PUBLIC_NETWORK_BYPASS` | `false` | Optional | Controls whether the wrong-network warning is bypassed. Set to `true` to suppress the warning. |
-| `NEXT_PUBLIC_VITE_HORIZON_URL` | `https://horizon-testnet.stellar.org` | Optional in the example configuration | Defines the Horizon endpoint intended for Stellar network access. |
-| `NEXT_PUBLIC_VITE_NETWORK_PASSPHRASE` | `Test SDF Network ; September 2015` | Optional in the example configuration | Defines the Stellar network passphrase used by network and transaction configuration. |
+| `NEXT_PUBLIC_STELLAR_NETWORK` | `testnet` | Optional | Expected Stellar network (`mainnet`, `testnet`, or `futurenet`); defaults to `testnet` when unset or invalid (`config/network.ts`) |
+| `NEXT_PUBLIC_VITE_HORIZON_URL` | `https://horizon-testnet.stellar.org` | Optional | Horizon endpoint used by wallet, Horizon, staking, verification, and XLM payment flows |
+| `NEXT_PUBLIC_VITE_NETWORK_PASSPHRASE` | `"Test SDF Network ; September 2015"` | Optional | Stellar network passphrase used by transaction signing and network configuration; falls back to Testnet passphrase when unset |
+| `NEXT_PUBLIC_VITE_SOROBAN_CONTRACT_ID` | *(blank)* | Required for provenance contract interactions | Soroban provenance contract ID |
+| `NEXT_PUBLIC_VITE_SOROBAN_RPC_URL` | `https://soroban-testnet.stellar.org` | Required for the corresponding RPC interactions | Soroban RPC endpoint used by frontend verification hooks and services |
+| `NEXT_PUBLIC_VITE_GOVERNANCE_CONTRACT_ID` | *(blank)* | Required for governance voting | Soroban governance contract ID for XLM-weighted votes via Freighter |
+| `NEXT_PUBLIC_VITE_REGISTRY_CONTRACT_ID` | *(blank)* | Required for registry staking | Soroban registry contract ID for Oracle staking and collateral UI |
 
-### 2.3 Soroban Configuration
+The `NEXT_PUBLIC_VITE_` prefix is a naming convention in this codebase, **not** a privacy boundary: every variable starting with `NEXT_PUBLIC_` is exposed to browser code by Next.js.
 
-| Variable | Example | Required? | Purpose |
+### 2.3 Stripe and Checkout
+
+| Variable | Example / placeholder | Scope | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_VITE_SOROBAN_CONTRACT_ID` | `YOUR_SOROBAN_CONTRACT_ID` | Required for the corresponding contract interactions | Identifies the Soroban provenance contract used by contract-dependent frontend functionality. |
-| `NEXT_PUBLIC_VITE_SOROBAN_RPC_URL` | `https://soroban-testnet.stellar.org` | Required for the corresponding RPC interactions | Defines the Soroban RPC endpoint. |
-| `NEXT_PUBLIC_VITE_GOVERNANCE_CONTRACT_ID` | `YOUR_GOVERNANCE_CONTRACT_ID` | Required for governance contract interactions | Identifies the governance contract used by the governance voting interface. |
-| `NEXT_PUBLIC_VITE_REGISTRY_CONTRACT_ID` | `YOUR_REGISTRY_CONTRACT_ID` | Required for registry contract interactions | Identifies the registry contract used by Oracle staking and collateral functionality. |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | *(blank)* | Public (browser) | Stripe publishable key used by `app/checkout/fiat/stripe-client.ts` to mount Stripe.js `<PaymentElement>`. Get a `pk_test_...` key for non-production use. When unset, the checkout page renders a configuration notice instead of a payment form |
+| `STRIPE_SECRET_KEY` | *(blank)* | Server-only | Stripe secret key (`sk_test_...` in test mode) read only by `lib/checkout/stripe-server.ts` for route handlers under `app/api/checkout/`. Never prefix with `NEXT_PUBLIC_` and never import into a client component |
+| `NEXT_PUBLIC_CHECKOUT_MERCHANT_ADDRESS` | *(blank)* | Public (browser) | Platform Stellar public address that receives XLM subscription payments (`services/xlmPaymentService.ts`, `components/checkout/XLMCheckoutModal.tsx`) |
 
-### 2.4 Wallet Development Configuration
+`frontend/.env.example` documents an important availability constraint: `/api/checkout/*` **fails closed with HTTP 503 when `NODE_ENV=production`**, because `frontend/lib/checkout/availability.ts` has no server-side authentication (`isCheckoutAuthConfigured()` returns `false`). Setting the two Stripe keys is therefore not sufficient to enable card checkout in production. The flow works in development against Stripe test keys. `isCheckoutAuthConfigured()` is the single intended seam to change once real server-side authentication exists; this is **not yet implemented**.
 
-| Variable | Example | Required? | Purpose |
-|---|---|---|---|
-| `NEXT_PUBLIC_MOCK_WALLET` | `false` | Optional | Enables mock wallet behavior when set to `true`. Used by wallet and Horizon-related frontend services to support local development and testing without relying on a real wallet connection. |
+## 3. Example Local Configuration
 
-## 3. Example Environment Configuration
-
-The following is a complete example containing the documented configuration variables.
+Safe development values from `frontend/.env.example`, with empty fields for values you must supply yourself:
 
 ```dotenv
-# Backend API
 NEXT_PUBLIC_API_URL=http://localhost:4000
-
-# Stellar network
 NEXT_PUBLIC_STELLAR_NETWORK=testnet
-NEXT_PUBLIC_NETWORK_BYPASS=false
 
-# Horizon and network configuration
 NEXT_PUBLIC_VITE_HORIZON_URL=https://horizon-testnet.stellar.org
 NEXT_PUBLIC_VITE_NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
-
-# Soroban configuration
 NEXT_PUBLIC_VITE_SOROBAN_CONTRACT_ID=
 NEXT_PUBLIC_VITE_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
-
-# Governance configuration
 NEXT_PUBLIC_VITE_GOVERNANCE_CONTRACT_ID=
-
-# Registry configuration
 NEXT_PUBLIC_VITE_REGISTRY_CONTRACT_ID=
 
-# Wallet development configuration
-NEXT_PUBLIC_MOCK_WALLET=false
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
+STRIPE_SECRET_KEY=
+NEXT_PUBLIC_CHECKOUT_MERCHANT_ADDRESS=
 ```
 
-Replace empty contract ID values with the deployed contract IDs required by the features you intend to test.
+Replace empty contract IDs with deployed values for the features you want to test. Use your own test keys; never paste real secret keys into `.env.example` or documentation.
 
-The values above are development examples, not production credentials.
+## 4. Additional Variables Read by Frontend Code (Not in `.env.example`)
 
-## 4. Required and Optional Configuration
+These variables are referenced in frontend source but are **not declared in `frontend/.env.example`**. Add them to your local `.env.local` or Vercel project settings only if you need the relevant feature.
 
-Not every frontend feature requires every environment variable.
+| Variable | Scope | Where it is read | Behavior |
+|---|---|---|---|
+| `SOROBAN_RPC_URL` | Server-only | `app/api/rpc/route.ts` | Upstream JSON-RPC endpoint for the same-origin `/api/rpc` proxy; when unset or invalid, the route returns HTTP 503 `"Soroban RPC is not configured"` |
+| `NEXT_PUBLIC_NETWORK_BYPASS` | Public | `config/network.ts` | Set to `true` to suppress the wrong-network warning |
+| `NEXT_PUBLIC_MOCK_WALLET` | Public | `services/horizonService.ts`, `services/wallet.ts` | Set to `true` to enable mock wallet behavior for local development and testing |
+| `NEXT_PUBLIC_SOROBAN_RPC_FALLBACKS` | Public | `services/rpcWrapper.ts` | Comma-separated fallback RPC endpoints |
+| `NEXT_PUBLIC_PINATA_JWT` | Public | `services/ipfsService.ts` | Pinata JWT sent as `Authorization: Bearer <token>` from browser uploads; missing value disables the upload with a generic configuration error. See [Frontend Security Best Practices](./FRONTEND-SECURITY.md) |
+| `NEXT_PUBLIC_APP_URL` | Public | `services/certificate.ts` | Public app origin used in share links; defaults to `https://stellarproof.app` |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET`, `NEXT_PUBLIC_CLOUDINARY_API_KEY`, `NEXT_PUBLIC_IPFS_GATEWAY` | Public | `services/cloudinaryFallback.ts` | Optional Cloudinary / IPFS gateway fallback configuration |
+| `CYPRESS_BASE_URL` | Local test tool | `cypress.config.ts` | Base URL for Cypress E2E runs; defaults to `http://localhost:3000` |
 
-### Backend-dependent functionality
+`frontend/lib/checkout/__tests__/availability.test.ts` mentions `CHECKOUT_ALLOW_UNAUTHENTICATED` and `CHECKOUT_ENABLED`, but those are deliberately ignored test fixtures; `lib/checkout/availability.ts` does not read them.
 
-Configure `NEXT_PUBLIC_API_URL` when using functionality that communicates with the StellarProof backend.
+## 5. Vercel Environment Variables
 
-### Stellar network functionality
+There is no committed Vercel environment configuration file (`vercel.json` at the repository root only contains `{ "github": { "enabled": true, "silent": true } }`). Configure variables in the Vercel project's Environment Variables settings for the appropriate environments (Production, Preview, Development), as described in [Vercel Deployment](./VERCEL-DEPLOYMENT.md).
 
-`NEXT_PUBLIC_STELLAR_NETWORK` is optional because the frontend network configuration defaults to Testnet.
+| Scope on Vercel | Variables | Notes |
+|---|---|---|
+| Browser-exposed (`NEXT_PUBLIC_`) | All `NEXT_PUBLIC_*` variables from sections 2–4 | Inlined into the client bundle at build time. Public endpoints, contract IDs, network passphrases, the Stripe **publishable** key, and the platform's **public** Stellar address are appropriate here; secrets are not |
+| Server-only (no prefix) | `STRIPE_SECRET_KEY`, `SOROBAN_RPC_URL` | Available only to server-side code such as route handlers (`app/api/checkout/*`, `app/api/rpc/route.ts`). Never prefix with `NEXT_PUBLIC_` |
 
-For production deployments, explicitly configure the intended network.
+Environment-scoping guidance for production deployments:
 
-### Soroban contract functionality
+- Set `NEXT_PUBLIC_API_URL` to the production backend URL rather than `http://localhost:4000`; set `NEXT_PUBLIC_STELLAR_NETWORK` to the intended network (for example, `mainnet`).
+- Provide deployed contract IDs for any contract-dependent pages you expose.
+- Set server-only `STRIPE_SECRET_KEY` and `SOROBAN_RPC_URL` in Vercel's encrypted environment settings; do not put them in `frontend/.env.example`, `vercel.json`, or application source.
+- Remember that `NODE_ENV` is managed by the Next.js/Vercel runtime. Production builds trigger the checkout fail-closed gate in `frontend/lib/checkout/availability.ts` regardless of which Stripe variables are set.
+- `.context/ROADMAP.md` lists "Secrets management configured (AWS Secrets Manager or Vercel Env Vars) instead of `.env` files" as an unchecked production-readiness item, so a managed secrets strategy is **not yet implemented** beyond Vercel's environment variable settings.
 
-Configure the appropriate contract ID and RPC endpoint when interacting with the corresponding Soroban contracts.
+## 6. Secrets Handling Rules
 
-For example:
+- Only `NEXT_PUBLIC_` variables reach the browser. Never put private keys, seed phrases, database credentials, `STRIPE_SECRET_KEY`, or confidential service tokens in them.
+- `STRIPE_SECRET_KEY` is read in `lib/checkout/stripe-server.ts`, which throws if executed in a browser-like environment (`typeof window !== "undefined"`) and is imported only by route handlers under `app/api/checkout/`.
+- `SOROBAN_RPC_URL` is read only by the server-side route `app/api/rpc/route.ts`, which redacts the endpoint URL and host from RPC result strings before returning them.
+- `NEXT_PUBLIC_PINATA_JWT` is a counter-example currently present in `services/ipfsService.ts`: it is a bearer token shipped to the browser through a `NEXT_PUBLIC_` variable. Moving Pinata pinning behind a server endpoint is a **recommendation and is not yet implemented**.
+- Use `.env.local` locally and Vercel environment settings for deployments. Keep values in `.env.example` as examples or placeholders only.
 
-- Verification and provenance functionality requires the relevant provenance contract configuration.
-- Governance functionality requires the governance contract ID.
-- Registry staking functionality requires the registry contract ID.
-
-### Mock wallet functionality
-
-`NEXT_PUBLIC_MOCK_WALLET` is optional.
-
-Use `true` only when intentionally testing mock wallet behavior. Set it to `false` or omit it when using a real wallet.
-
-### Network warning bypass
-
-`NEXT_PUBLIC_NETWORK_BYPASS` is optional and defaults to disabled when unset.
-
-Avoid enabling it in environments where network mismatch warnings are important.
-
-## 5. Important Security Considerations
-
-Next.js exposes environment variables prefixed with `NEXT_PUBLIC_` to browser-side application code.
-
-Therefore:
-
-- Never store private keys in frontend environment variables.
-- Never expose wallet secrets or seed phrases.
-- Never place backend API secrets in `NEXT_PUBLIC_` variables.
-- Never expose database credentials, private signing keys, or confidential service tokens.
-- Keep sensitive configuration on the backend.
-- Use `.env.local` for local development.
-- Configure deployment environment variables through the deployment platform's secure settings.
-
-The `NEXT_PUBLIC_VITE_` prefix used by some existing configuration variables does not make those variables private. They still begin with `NEXT_PUBLIC_` and must be treated as browser-exposed values.
-
-## 6. Environment Variable Maintenance
+## 7. Environment Variable Maintenance
 
 When introducing a new frontend environment variable:
 
-1. Add the variable to `frontend/.env.example`.
-2. Provide a meaningful description in the example file.
-3. Document its purpose in this reference.
-4. Specify whether it is required or optional.
-5. Provide a safe example value.
-6. Never add actual secrets or production credentials.
-7. Ensure the implementation handles missing optional values safely.
+1. Add it to `frontend/.env.example` with a comment describing its purpose.
+2. Specify whether it is public (`NEXT_PUBLIC_`) or server-only, and whether it is required or optional.
+3. Document it in this reference and, if relevant, in [Vercel Deployment](./VERCEL-DEPLOYMENT.md).
+4. Provide a safe example value or blank placeholder; never add real secrets or production credentials.
+5. Ensure the implementation handles missing optional values safely.
 
-## 7. Related Documentation
+## 8. Related Documentation
 
 - [Getting Started](./GETTING_STARTED.md)
+- [Vercel Deployment](./VERCEL-DEPLOYMENT.md)
+- [Frontend Security Best Practices](./FRONTEND-SECURITY.md)
 - [Project Directory Structure](./DIRECTORY_STRUCTURE.md)
 - [Next.js App Router Structure](./APP_ROUTER.md)
