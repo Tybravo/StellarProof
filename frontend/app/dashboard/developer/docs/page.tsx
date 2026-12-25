@@ -6,7 +6,7 @@
  */
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -25,12 +25,27 @@ import ApiKeyGate from "@/components/developer/ApiKeyGate";
 import ExpandableCodeBlock from "@/components/developer/ExpandableCodeBlock";
 import { SDK_SAMPLES } from "@/lib/developerDocs";
 
-// swagger-ui-react reads `window` at module init time, so it must be
-// loaded client-side only; ssr: false keeps it out of the server bundle.
-const SwaggerUI = dynamic(() => import("swagger-ui-react"), { ssr: false });
+import InstallCommand from "./InstallCommand";
+import { loadOpenApiDocument, type OpenApiDocument } from "./openapi";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-const SPEC_URL = `${API_BASE_URL}/api-docs.json`;
+function LoadingReference() {
+  return (
+    <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-600 dark:text-gray-400">
+      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+      Loading API specification…
+    </p>
+  );
+}
+
+const SwaggerReference = dynamic(() => import("./SwaggerReference"), {
+  ssr: false,
+  loading: LoadingReference,
+});
+
+type ReferenceState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; spec: OpenApiDocument };
 
 type DocsTab = "endpoints" | "sdk" | "errors" | "openapi";
 
