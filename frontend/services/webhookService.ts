@@ -31,6 +31,17 @@ export interface CreatedWebhook {
   secret: string;
 }
 
+export interface WebhookTestResult {
+  webhookId: string;
+  targetUrl: string;
+  event: WebhookEvent;
+  statusCode: number;
+  ok: boolean;
+  durationMs: number;
+  responseBody: unknown;
+  sentAt: string;
+}
+
 interface ApiEnvelope<T> {
   success?: boolean;
   data?: T;
@@ -46,12 +57,13 @@ export interface WebhookRequestOptions {
 async function request<T>(
   { token, signal }: WebhookRequestOptions,
   body?: unknown,
+  endpoint: string = WEBHOOKS_ENDPOINT,
 ): Promise<T> {
   if (!token) throw new Error("Your session has expired. Please sign in again.");
 
   let response: Response;
   try {
-    response = await fetch(WEBHOOKS_ENDPOINT, {
+    response = await fetch(endpoint, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         Accept: "application/json",
@@ -97,4 +109,20 @@ export async function createWebhook(
     throw new Error("Unexpected response shape from the webhooks API.");
   }
   return { webhook, secret };
+}
+
+export async function sendTestWebhook(
+  webhookId: string,
+  event: WebhookEvent,
+  options: WebhookRequestOptions,
+): Promise<WebhookTestResult> {
+  if (!webhookId.trim()) {
+    throw new Error("Webhook ID is required.");
+  }
+  const endpoint = `${WEBHOOKS_ENDPOINT}/${encodeURIComponent(webhookId.trim())}/test`;
+  const data = await request<WebhookTestResult>(options, { event }, endpoint);
+  if (typeof data.statusCode !== "number") {
+    throw new Error("Unexpected response shape from the webhook test API.");
+  }
+  return data;
 }
