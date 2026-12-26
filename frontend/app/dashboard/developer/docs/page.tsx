@@ -43,6 +43,7 @@ const SwaggerReference = dynamic(() => import("./SwaggerReference"), {
 });
 
 type ReferenceState =
+  | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; spec: OpenApiDocument };
@@ -62,22 +63,29 @@ const TABS: Array<{
 
 export default function DeveloperApiDocsPage() {
   const [activeTab, setActiveTab] = useState<DocsTab>("endpoints");
-  const [specAvailable, setSpecAvailable] = useState<boolean | null>(null);
+  const [referenceState, setReferenceState] = useState<ReferenceState>({ status: "idle" });
 
   useEffect(() => {
-    if (activeTab !== "openapi" || specAvailable !== null) return;
+    if (activeTab !== "openapi" || referenceState.status !== "idle") return;
     let cancelled = false;
-    fetch(SPEC_URL, { method: "GET" })
-      .then((res) => {
-        if (!cancelled) setSpecAvailable(res.ok);
+    const controller = new AbortController();
+    loadOpenApiDocument(controller.signal)
+      .then((spec) => {
+        if (!cancelled) setReferenceState({ status: "ready", spec });
       })
-      .catch(() => {
-        if (!cancelled) setSpecAvailable(false);
+      .catch((error) => {
+        if (!cancelled) {
+          setReferenceState({
+            status: "error",
+            message: error instanceof Error ? error.message : "The API specification could not be loaded.",
+          });
+        }
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [activeTab, specAvailable]);
+  }, [activeTab, referenceState.status]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#020617] font-sans">
@@ -143,6 +151,7 @@ export default function DeveloperApiDocsPage() {
 
         {activeTab === "sdk" && (
           <section aria-label="SDK Code Samples" className="space-y-6">
+            <InstallCommand />
             <ApiKeyGate>
               <div className="space-y-6">
                 {SDK_SAMPLES.map((sample) => (
@@ -176,19 +185,19 @@ export default function DeveloperApiDocsPage() {
 
         {activeTab === "openapi" && (
           <section aria-label="Interactive OpenAPI Specification">
-            {specAvailable === null && (
+            {(referenceState.status === "idle" || referenceState.status === "loading") && (
               <div className="flex items-center justify-center gap-2 py-24 text-gray-500 dark:text-gray-400">
                 <Loader2 className="w-5 h-5 animate-spin" aria-hidden />
                 <span className="text-sm">Loading API specification…</span>
               </div>
             )}
 
-            {specAvailable === false && (
+            {referenceState.status === "error" && (
               <div className="flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4">
                 <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden />
                 <div>
                   <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
-                    Could not reach the API specification at {SPEC_URL}.
+                    {referenceState.message}
                   </p>
                   <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
                     Make sure the backend is running locally, or set NEXT_PUBLIC_API_URL to point at a reachable
@@ -198,9 +207,9 @@ export default function DeveloperApiDocsPage() {
               </div>
             )}
 
-            {specAvailable && (
+            {referenceState.status === "ready" && (
               <div className="rounded-2xl border border-gray-200 dark:border-white/10 bg-white overflow-hidden">
-                <SwaggerUI url={SPEC_URL} docExpansion="list" defaultModelsExpandDepth={-1} />
+                <SwaggerReference spec={referenceState.spec} />
               </div>
             )}
           </section>
